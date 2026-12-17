@@ -1,0 +1,975 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>슬롯 크래프트</title>
+<meta name="claude:search" content="슬롯머신으로 광석과 가스를 뽑아 포탑과 유닛을 만드는 턴제 전략 게임 테스트 버전. 정비 페이즈에 기지를 꾸미고 행동 페이즈에 길목을 골라 중간 점령지나 적 기지로 부대를 보낸다. 발라트로 같은 칩과 카드 느낌의 UI이며, 클래시 오브 클랜식 기지 배치와 슬롯 로그라이트를 섞은 게임이다.">
+<style>
+/* ===== Design tokens =====
+   Layout: 3 columns (status | tabs + map/base + slot hand | shop/squads), Balatro-like felt table. */
+:root{
+  --felt:#0f3d36; --felt2:#0a2a26; --panel:#1b2a2c; --panel2:#243639; --edge:#091213;
+  --ink:#f4efe3; --mut:#8fa8a4; --red:#e8473f; --blue:#3a8fe8; --gold:#ffc83d; --green:#3fbf7f; --orange:#f08a2b;
+  --me:#3a8fe8; --en:#e8473f;
+  --disp:"Trebuchet MS","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Malgun Gothic",monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  background:var(--felt2); color:var(--ink); font-family:var(--disp); font-size:14px; overflow:hidden;
+  background-image:
+    radial-gradient(ellipse at 50% 40%, #14564b 0%, transparent 65%),
+    repeating-conic-gradient(from 0deg at 50% 50%, #0d332e 0 10deg, #0f3d36 10deg 20deg);
+  animation:swirl 60s linear infinite; background-size:100% 100%,160% 160%;
+}
+@keyframes swirl{to{background-position:0 0,160px 160px}}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.10) 0 1px,transparent 1px 3px);mix-blend-mode:multiply;z-index:50}
+button{font-family:inherit;cursor:pointer}
+#app{height:100%;display:grid;grid-template-columns:250px minmax(0,1fr) 330px;gap:10px;padding:10px}
+.panel{background:var(--panel);border:3px solid var(--edge);border-radius:12px;box-shadow:0 5px 0 #000a;padding:10px;min-height:0}
+#side{display:flex;flex-direction:column;gap:8px;overflow:auto}
+#main{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0}
+#view{flex:1;min-height:0;overflow:auto;position:relative}
+#panel{overflow:auto}
+.logo{font-weight:900;letter-spacing:.06em;font-size:22px;color:var(--gold);text-shadow:0 3px 0 #000a;line-height:1}
+.logo small{display:block;font:11px var(--mono);color:var(--mut);letter-spacing:0;margin-top:4px}
+.phase{border-radius:10px;border:3px solid var(--edge);padding:10px;text-align:center;box-shadow:0 4px 0 #000a}
+.phase.maint{background:var(--blue)} .phase.action{background:var(--red)} .phase.enemy{background:#6b4a8f} .phase.over{background:#444}
+.phase b{display:block;font-size:20px;text-shadow:0 2px 0 #0006}
+.phase span{font:12px var(--mono);opacity:.9}
+.chips{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.chip{background:var(--edge);border-radius:8px;padding:6px 8px;font:700 12px var(--mono);color:var(--mut)}
+.chip b{display:block;font-size:20px;color:var(--ink)}
+.chip.ore b{color:#7cc4ff} .chip.gas b{color:#7dffb2}
+.chip i{font-style:normal;color:var(--gold);font-size:11px}
+.bar{height:14px;border-radius:7px;background:var(--edge);overflow:hidden;border:2px solid var(--edge)}
+.bar>div{height:100%;transition:width .4s}
+.lbl{font:700 11px var(--mono);color:var(--mut);display:flex;justify-content:space-between;margin:2px 0}
+.btn{border:3px solid var(--edge);border-bottom-width:6px;border-radius:10px;padding:8px 12px;font-weight:900;color:#fff;text-shadow:0 2px 0 #0005;background:var(--blue);font-size:14px}
+.btn:active:not(:disabled){transform:translateY(3px);border-bottom-width:3px}
+.btn.red{background:var(--red)} .btn.gold{background:var(--gold);color:#3a2a00;text-shadow:none} .btn.green{background:var(--green)} .btn.gray{background:#4a5a5c} .btn.orange{background:var(--orange)}
+.btn:disabled{filter:grayscale(1) brightness(.6);cursor:not-allowed}
+.btn.big{width:100%;padding:12px;font-size:16px}
+.btn.sm{padding:4px 8px;font-size:12px;border-bottom-width:4px}
+.feed{flex:1;min-height:80px;overflow:auto;font:12px/1.5 var(--mono);color:var(--mut);background:var(--edge);border-radius:8px;padding:6px}
+.feed div.me{color:#9fd0ff}.feed div.en{color:#ff9d97}.feed div.gold{color:var(--gold)}
+.tabs{display:flex;gap:6px}
+.tab{flex:0 0 auto;padding:8px 14px;border-radius:10px 10px 0 0;border:3px solid var(--edge);border-bottom:none;background:var(--panel2);color:var(--mut);font-weight:900}
+.tab.on{background:var(--orange);color:#fff}
+h3{margin:0 0 6px;font-size:13px;color:var(--gold);letter-spacing:.05em}
+/* ---- base grid ---- */
+.basewrap{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:repeat(7,54px);gap:3px;padding:8px;background:#122021;border-radius:10px;border:3px solid var(--edge)}
+.cell{width:54px;height:54px;border-radius:7px;border:2px solid #0006;background:#2d4a3a;font-size:26px;display:flex;align-items:center;justify-content:center;position:relative;padding:0;color:#fff}
+.cell:nth-child(2n){background:#2a4535}
+.cell.rock{background:#3a3a3a}
+.cell.hq{background:#6a5a1e}
+.cell.sel{outline:3px solid var(--gold)}
+.cell.tool:hover{outline:3px dashed #fff8}
+.cell .lv{position:absolute;right:2px;bottom:0;font:900 11px var(--mono);color:var(--gold);text-shadow:0 1px 0 #000}
+.cell.guard{box-shadow:inset 0 0 0 3px var(--me)}
+.info{font-size:13px;color:var(--mut);width:250px}
+.info b{color:var(--ink)}
+.kv{display:flex;justify-content:space-between;font:12px var(--mono);padding:2px 0}
+/* ---- map ---- */
+.map{position:relative;height:100%;min-height:440px}
+.map svg{position:absolute;inset:0;width:100%;height:100%}
+.lane{stroke:#ffffff30;stroke-width:5;fill:none;stroke-dasharray:8 8;vector-effect:non-scaling-stroke}
+.lane.on{stroke:var(--gold);stroke-width:6}
+.mbase{position:absolute;left:50%;transform:translateX(-50%);width:200px;text-align:center;border-radius:12px;border:3px solid var(--edge);padding:8px;box-shadow:0 5px 0 #000a}
+.mbase.en{top:10px;background:#5a2321}.mbase.me{bottom:10px;background:#1f3c63}
+.mbase b{font-size:16px}
+.node{position:absolute;top:50%;transform:translate(-50%,-50%);width:160px;border-radius:12px;border:4px solid var(--edge);background:var(--panel2);padding:8px;text-align:center;box-shadow:0 5px 0 #000a;cursor:pointer}
+.node.me{border-color:var(--me)} .node.en{border-color:var(--en)} .node.lane-on{outline:3px solid var(--gold)}
+.node .ic{font-size:30px}
+.node .own{font:700 11px var(--mono);color:var(--mut)}
+.node .yl{font:11px var(--mono);color:var(--gold)}
+.units{font-size:13px;min-height:20px}
+.units .m{color:#9fd0ff}.units .e{color:#ff9d97}
+/* ---- slots (hand) ---- */
+#slots{display:flex;gap:10px;align-items:flex-end;justify-content:center;flex-wrap:wrap;padding:8px 10px 12px;min-height:200px}
+.slot{width:128px;background:#f1ead6;color:#2a2418;border-radius:12px;border:3px solid var(--edge);box-shadow:0 6px 0 #000a;padding:6px;text-align:center;transform:rotate(var(--tilt,0deg));transition:transform .15s}
+.slot:hover{transform:translateY(-8px) rotate(0)}
+.slot.gas{background:#d9f3e2}
+.slot.done{filter:saturate(.4) brightness(.85)}
+.slot .tag{font:700 10px var(--mono);color:#6b604a;height:13px}
+.reel{height:64px;background:#1a1a1a;color:#fff;border-radius:8px;overflow:hidden;display:flex;flex-direction:column;justify-content:center;border:2px solid #000;margin:3px 0;font-family:var(--mono)}
+.reel div{line-height:1.05;text-align:center}
+.reel .a,.reel .c{font-size:13px;color:#777}
+.reel .b{font-size:28px;font-weight:900;color:var(--gold)}
+.slot.spin .b{color:#fff;filter:blur(.6px)}
+.slot .rng{font:700 11px var(--mono)}
+.pips{display:flex;gap:2px;justify-content:center;margin:3px 0}
+.pips i{width:8px;height:8px;border-radius:2px;background:#bbb;display:block}.pips i.on{background:var(--orange)}
+.slot .row{display:flex;gap:4px;justify-content:center}
+/* ---- shop ---- */
+.stabs{display:flex;gap:4px;margin-bottom:8px;flex-wrap:wrap}
+.stab{padding:5px 9px;border-radius:8px;border:2px solid var(--edge);background:var(--panel2);color:var(--mut);font-weight:800;font-size:12px}
+.stab.on{background:var(--blue);color:#fff}
+.item{background:var(--panel2);border:2px solid var(--edge);border-radius:10px;padding:8px;margin-bottom:6px;display:flex;gap:8px;align-items:center}
+.item.sel{outline:3px solid var(--gold)}
+.item .ic{font-size:26px;width:34px;text-align:center}
+.item .tx{flex:1;min-width:0;font-size:12px}
+.item .tx b{font-size:13px}
+.item .tx small{display:block;color:var(--mut);font-family:var(--mono)}
+.cost{font:700 11px var(--mono);color:var(--gold)}
+.cost.no{color:#ff7a70}
+.hint{font-size:12px;color:var(--mut);margin:6px 0}
+.grp{background:var(--panel2);border:2px solid var(--edge);border-radius:10px;padding:8px;margin-bottom:8px}
+.step{display:flex;align-items:center;gap:6px;margin:4px 0;font-size:13px}
+.step button{width:24px;height:24px;border-radius:6px;border:2px solid var(--edge);background:var(--edge);color:#fff;font-weight:900}
+.step span.n{font:900 14px var(--mono);min-width:44px;text-align:center}
+.lanes{display:flex;gap:4px;margin:6px 0;flex-wrap:wrap}
+.lanes button{flex:1;min-width:48px;padding:4px;border-radius:7px;border:2px solid var(--edge);background:var(--edge);color:#fff;font-weight:800;font-size:12px}
+.lanes button.on{background:var(--gold);color:#3a2a00}
+/* ---- modal ---- */
+.modal-back{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:100;padding:12px}
+.modal{background:var(--panel);border:4px solid var(--edge);border-radius:16px;box-shadow:0 8px 0 #000a;padding:16px;max-width:520px;width:100%;max-height:92vh;overflow:auto}
+.modal h2{margin:0 0 8px;font-size:20px;color:var(--gold)}
+.mbody{font-size:14px;line-height:1.55}
+.mbtns{display:flex;gap:8px;margin-top:12px;justify-content:flex-end;flex-wrap:wrap}
+.vs{display:flex;align-items:center;justify-content:space-around;margin:8px 0;font-family:var(--mono)}
+.vs .s{padding:8px 14px;border-radius:10px;text-align:center;border:3px solid var(--edge)}
+.vs .s b{display:block;font-size:24px}
+.vs .s.me{background:#1f3c63}.vs .s.en{background:#5a2321}.vs .s.win{outline:3px solid var(--gold)}
+.vs .x{font-weight:900;color:var(--mut)}
+.modal label.ck{display:flex;gap:8px;align-items:center;background:var(--panel2);padding:6px 8px;border-radius:8px;margin:4px 0}
+.modal select,.modal input[type=text]{background:var(--edge);color:var(--ink);border:2px solid #000;border-radius:6px;padding:5px;font:inherit}
+#toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--red);color:#fff;font-weight:900;padding:8px 16px;border-radius:10px;border:3px solid var(--edge);z-index:200;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.show{opacity:1}
+#logdrawer{position:fixed;left:10px;right:10px;bottom:10px;height:38vh;background:#050b0cf0;border:3px solid var(--edge);border-radius:12px;z-index:90;display:none;flex-direction:column;padding:8px}
+#logdrawer.open{display:flex}
+#logdrawer pre{flex:1;margin:0;overflow:auto;font:11px/1.45 var(--mono);color:#9fe0c0;white-space:pre-wrap}
+.dim{opacity:.55}
+@media (max-width:1100px){
+  body{overflow:auto}
+  #app{grid-template-columns:1fr;height:auto}
+  #view{min-height:520px}
+}
+@media (prefers-reduced-motion:reduce){body{animation:none}.slot{transition:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="side" class="panel"></aside>
+  <main id="main">
+    <div id="tabs" class="tabs"></div>
+    <section id="view" class="panel"></section>
+    <section id="slots" class="panel"></section>
+  </main>
+  <aside id="panel" class="panel"></aside>
+</div>
+<div id="modal-root"></div>
+<div id="toast"></div>
+<div id="logdrawer"><div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
+  <b style="color:var(--gold)">디버그 로그</b>
+  <select id="loglevel"><option>DEBUG</option><option selected>INFO</option><option>WARN</option></select>
+  <button class="btn sm gray" data-act="logclose">닫기</button></div><pre id="logpre"></pre></div>
+
+<script>
+/* =====================================================================
+   SLOT CRAFT — web test build (research/educational game prototype)
+   VERSION: v0.1.0 — 2026-12-17 — initial playable prototype
+   ---------------------------------------------------------------------
+   CHANGELOG
+   v0.1.0 | 2026-12-17 | Initial version.
+     - Logger (Logger / L): [STAGE] [ISO-TIME] k=v format, DEBUG/INFO/WARN, ?log=debug
+     - RNG (mulberry32): seeded + logged, ?seed=N for reproducible runs
+     - Slots (rollSlot/spinSlot/upgrade*): ore 50~100 step 10, range/slot/gas upgrades
+     - Base grid (buildAt/placeGuard), unit production + upgrades
+     - Map with N farm nodes (default 3), lanes, squads (dispatch)
+     - Maintenance phase -> Action phase -> enemy turn (enemyMaintenance/enemyAction)
+     - Encounter choice (fight/retreat), recall-to-defend, placeholder auto battle (runBattle)
+     - Node -> base conversion (+1 slot)
+     - selfTest(): URL ?selftest or window.__game.selfTest()
+   ===================================================================== */
+'use strict';
+const VERSION='v0.1.0';
+
+/* ---------- Logger ---------- */
+const LV={DEBUG:10,INFO:20,WARN:30,ERROR:40};
+const Logger=(()=>{
+  let level=LV[(new URLSearchParams(location.search).get('log')||'INFO').toUpperCase()]||20;
+  const buf=[]; let sink=null;
+  const fmt=(stage,kv)=>`[${stage}] [${new Date().toISOString()}] `+Object.entries(kv||{}).map(([k,v])=>`${k}=${v!==null&&typeof v==='object'?JSON.stringify(v):v}`).join(' ');
+  const emit=(n,stage,kv)=>{
+    if(LV[n]<level)return;
+    const line=`${n} ${fmt(stage,kv)}`; buf.push(line); if(buf.length>800)buf.shift();
+    (n==='WARN'?console.warn:n==='ERROR'?console.error:console.log)(line); sink&&sink(buf);
+  };
+  return {debug:(s,k)=>emit('DEBUG',s,k),info:(s,k)=>emit('INFO',s,k),warn:(s,k)=>emit('WARN',s,k),error:(s,k)=>emit('ERROR',s,k),
+    setLevel:n=>{level=LV[n]||20},setSink:f=>{sink=f},buf};
+})();
+const L=Logger;
+
+/* ---------- RNG (seeded; visual-only effects use Math.random so the seed stays reproducible) ---------- */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+let rnd=mulberry32(1);
+const rint=(a,b)=>a+Math.floor(rnd()*(b-a+1));
+const pick=a=>a[Math.floor(rnd()*a.length)];
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const sum=(a,f)=>a.reduce((t,x)=>t+f(x),0);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const $=s=>document.querySelector(s);
+
+/* ---------- Config / catalog ---------- */
+const CFG={
+  grid:7,startOre:150,baseHp:100,maxHomeSlots:5,unitCap:30,convertCost:120,slotMaxLvl:5,
+  nodeBaseDefMult:1.3,
+  diffs:{
+    easy:{name:'쉬움',income:.8,build:.7,sendMin:5,aggr:.9},
+    normal:{name:'보통',income:1,build:1,sendMin:4,aggr:1},
+    hard:{name:'어려움',income:1.3,build:1.3,sendMin:3,aggr:1.15}
+  }
+};
+const UNITS={
+  marine:{name:'해병',icon:'🪖',cost:{ore:40},pow:10,desc:'기본 보병'},
+  raider:{name:'돌격병',icon:'⚔️',cost:{ore:50,gas:20},pow:18,desc:'가스 필요. 높은 공격력'},
+  siege:{name:'공성차',icon:'🚜',cost:{ore:70,gas:40},pow:22,siegeMult:1.5,desc:'기지 습격 시 전력 ×1.5'}
+};
+const BLD={
+  gun:{name:'기관포탑',icon:'🔫',cost:{ore:60},pow:12,desc:'기본 방어 타워'},
+  laser:{name:'레이저탑',icon:'⚡',cost:{ore:50,gas:40},pow:24,desc:'가스 필요. 강력한 타워'},
+  wall:{name:'벽',icon:'🧱',cost:{ore:15},wall:true,desc:'지형. 벽 1개당 기지 방어 +3% (최대 +60%)'}
+};
+const RES={ore:{icon:'⛏',name:'광석'},gas:{icon:'⛽',name:'가스'}};
+
+/* ---------- State ---------- */
+let S=null, ui=null, busy=false, uidCounter=0;
+const costStr=c=>Object.entries(c).filter(([,v])=>v).map(([k,v])=>RES[k].icon+v).join(' ');
+const canPayQ=(side,c)=>Object.entries(c).every(([k,v])=>side[k]>=(v||0));
+const keyOf=side=>side.isPlayer?'me':'en';
+const foeOf=side=>side.isPlayer?S.en:S.me;
+
+function newSide(isPlayer){
+  const s={isPlayer,ore:CFG.startOre,gas:0,hp:CFG.baseHp,grid:[],units:[],slots:[],gasUnlocked:false,ulv:{marine:1,raider:1,siege:1}};
+  for(let r=0;r<CFG.grid;r++){s.grid.push(Array(CFG.grid).fill(null))}
+  const c=Math.floor(CFG.grid/2); s.grid[c][c]={kind:'hq'};
+  let rocks=0; while(rocks<6){const r=rint(0,CFG.grid-1),q=rint(0,CFG.grid-1); if(!s.grid[r][q]){s.grid[r][q]={kind:'rock'};rocks++}}
+  s.slots.push(newSlot());
+  return s;
+}
+function newSlot(){return {id:++uidCounter,res:'ore',lvl:0,spun:false,spinning:false,display:null}}
+
+function newGame(opts){
+  const seed=opts.seed!=null&&!isNaN(opts.seed)?opts.seed>>>0:(Date.now()>>>0);
+  rnd=mulberry32(seed); uidCounter=0;
+  S={seed,diff:opts.diff,dcfg:CFG.diffs[opts.diff],turn:0,phase:'maint',over:null,spinning:0,feed:[],nodes:[],me:null,en:null};
+  S.me=newSide(true); S.en=newSide(false);
+  for(let i=0;i<opts.farms;i++){
+    S.nodes.push({id:'n'+i,idx:i,owner:null,isBase:false,canConvert:false,slot:null,
+      yield:(i%3===1)?{ore:10,gas:25}:{ore:40,gas:0}});
+  }
+  ui={tab:'base',shop:'build',tool:null,cell:null,lane:0,sel:{},logOpen:false};
+  busy=false;
+  L.info('INIT',{version:VERSION,seed,difficulty:S.dcfg.name,farms:opts.farms,grid:CFG.grid,startOre:CFG.startOre,
+    slotRange:'50~100 step10',baseHp:CFG.baseHp,dcfg:S.dcfg});
+  feed('게임 시작! 슬롯을 돌려 광석을 모으세요.','gold');
+  beginTurn(true);
+}
+
+/* ---------- Helpers ---------- */
+function feed(msg,cls=''){S&&(S.feed.push({msg,cls}),S.feed.length>60&&S.feed.shift())}
+function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('show'),1500)}
+function allSlots(side){
+  return side.slots.concat(S.nodes.filter(n=>n.owner===keyOf(side)&&n.isBase&&n.slot).map(n=>n.slot));
+}
+function unitsAt(side,loc){return side.units.filter(u=>u.loc===loc)}
+function unitPow(side,u){return UNITS[u.type].pow*(1+.25*(side.ulv[u.type]-1))}
+function towerPow(cell){return BLD[cell.t].pow*(1+.5*(cell.lv-1))}
+function attackPower(side,units,vsBase){return sum(units,u=>unitPow(side,u)*(vsBase&&UNITS[u.type].siegeMult?UNITS[u.type].siegeMult:1))}
+function defParts(side){
+  let tow=0,walls=0;
+  side.grid.forEach(row=>row.forEach(c=>{if(c&&c.kind==='tower')tow+=towerPow(c);if(c&&c.kind==='wall')walls++}));
+  const mult=1+Math.min(.6,walls*.03);
+  const un=sum(side.units.filter(u=>u.loc==='home'),u=>unitPow(side,u)*(u.guard?1.25:1));
+  return {tow,walls,mult,un,total:(tow+un)*mult};
+}
+function chips(side,units){
+  const c={};units.forEach(u=>c[u.type]=(c[u.type]||0)+1);
+  return Object.entries(c).map(([t,n])=>`${UNITS[t].icon}×${n}`).join(' ')||'—';
+}
+function fuzz(p){const lo=Math.round(p*.8/5)*5,hi=Math.round(p*1.2/5)*5;return `≈ ${lo}~${hi}`}
+
+/* ---------- Economy ---------- */
+function pay(side,cost,why){
+  if(!canPayQ(side,cost)){
+    L.warn('BUY',{side:keyOf(side),why,reason:'insufficient',cost,have:{ore:side.ore,gas:side.gas}});
+    side.isPlayer&&toast('자원이 부족합니다'); return false;
+  }
+  const before={ore:side.ore,gas:side.gas};
+  for(const k in cost)side[k]-=cost[k]||0;
+  L.info('EXEC',{side:keyOf(side),why,cost,before,after:{ore:side.ore,gas:side.gas},turn:S.turn});
+  return true;
+}
+
+/* ---------- Slots ---------- */
+function slotRange(sl){const b=sl.res==='ore'?[50,100]:[30,60];return [b[0]+10*sl.lvl,b[1]+20*sl.lvl]}
+function rollSlot(sl){const [a,b]=slotRange(sl);return a+10*Math.floor(rnd()*((b-a)/10+1))}
+function spinSlot(sl,delay=0){
+  if(S.phase!=='maint'||sl.spun||sl.spinning||busy){return false}
+  const [a,b]=slotRange(sl),roll=rollSlot(sl);
+  sl.spun=true;sl.spinning=true;S.spinning++;
+  L.info('SLOT',{slot:sl.id,res:sl.res,lvl:sl.lvl,min:a,max:b,roll,turn:S.turn});
+  const t0=performance.now(),dur=650+delay;
+  const vis=()=>a+10*Math.floor(Math.random()*((b-a)/10+1));
+  const iv=setInterval(()=>{
+    if(performance.now()-t0<dur){sl.display=[vis(),vis(),vis()];renderSlots();return}
+    clearInterval(iv);
+    sl.display=[roll-10>=a?roll-10:'',roll,roll+10<=b?roll+10:''];sl.spinning=false;S.spinning--;
+    const before=S.me[sl.res];S.me[sl.res]+=roll;
+    L.info('EXEC',{why:'slot-income',res:sl.res,gain:roll,before,after:S.me[sl.res]});
+    feed(`슬롯 ${RES[sl.res].icon}${RES[sl.res].name} +${roll}`,'me');
+    render();
+  },70);
+  return true;
+}
+function spinAll(){
+  if(S.phase!=='maint')return;
+  allSlots(S.me).filter(s=>!s.spun).forEach((s,i)=>spinSlot(s,i*220));
+}
+function upgradeSlotRange(sl){
+  if(S.phase!=='maint')return;
+  if(sl.lvl>=CFG.slotMaxLvl){toast('최대 레벨');return}
+  const cost={ore:100+80*sl.lvl}; const oldR=slotRange(sl);
+  if(!pay(S.me,cost,'slot-range-up'))return;
+  sl.lvl++; const newR=slotRange(sl);
+  L.info('SLOT',{action:'range-up',slot:sl.id,lvl:sl.lvl,before:oldR,after:newR});
+  feed(`슬롯 범위 강화 ${oldR.join('~')} → ${newR.join('~')}`,'me');render();
+}
+function addSlot(){
+  if(S.phase!=='maint')return;
+  if(S.me.slots.length>=CFG.maxHomeSlots){toast('기지 슬롯 최대');return}
+  const cost={ore:150+100*(S.me.slots.length-1)};
+  if(!pay(S.me,cost,'slot-add'))return;
+  S.me.slots.push(newSlot());
+  L.info('SLOT',{action:'add',total:S.me.slots.length});feed('슬롯 칸 추가!','me');render();
+}
+function unlockGas(){
+  if(S.phase!=='maint'||S.me.gasUnlocked)return;
+  if(!pay(S.me,{ore:200},'gas-unlock'))return;
+  S.me.gasUnlocked=true;L.info('SLOT',{action:'gas-unlock'});feed('가스 추출 해금! 슬롯별로 광석/가스 선택 가능','gold');render();
+}
+function toggleRes(sl){
+  if(!S.me.gasUnlocked||sl.spun||S.phase!=='maint')return;
+  sl.res=sl.res==='ore'?'gas':'ore';sl.display=null;
+  L.info('SLOT',{action:'toggle-res',slot:sl.id,res:sl.res,range:slotRange(sl)});render();
+}
+
+/* ---------- Base building / units ---------- */
+function addUnit(side,type){const u={id:++uidCounter,type,loc:'home',guard:null,moved:false};side.units.push(u);return u}
+function produce(side,type){
+  if(side.units.length>=CFG.unitCap){side.isPlayer&&toast('유닛 한도 도달');L.warn('BUY',{side:keyOf(side),reason:'unit-cap'});return false}
+  if(!pay(side,UNITS[type].cost,'produce-'+type))return false;
+  addUnit(side,type);
+  if(side.isPlayer){feed(`${UNITS[type].icon}${UNITS[type].name} 생산`,'me')}
+  return true;
+}
+function upgradeUnitType(side,type){
+  const lv=side.ulv[type];
+  if(lv>=5){side.isPlayer&&toast('최대 레벨');return false}
+  const cost={ore:80*lv};if(type!=='marine')cost.gas=25*lv;
+  if(!pay(side,cost,'unit-upgrade-'+type))return false;
+  side.ulv[type]++;L.info('UNIT',{side:keyOf(side),type,lv:side.ulv[type],powEach:(UNITS[type].pow*(1+.25*(side.ulv[type]-1))).toFixed(1)});
+  side.isPlayer&&feed(`${UNITS[type].name} Lv${side.ulv[type]}`,'me');return true;
+}
+function placeBuilding(side,id,r,c){
+  const cell=side.grid[r][c];
+  if(cell){side.isPlayer&&toast('이미 차 있는 칸');return false}
+  if(!pay(side,BLD[id].cost,'build-'+id))return false;
+  side.grid[r][c]=BLD[id].wall?{kind:'wall'}:{kind:'tower',t:id,lv:1};
+  L.info('BUILD',{side:keyOf(side),id,r,c,defense:defParts(side).total.toFixed(1)});
+  side.isPlayer&&feed(`${BLD[id].icon}${BLD[id].name} 건설`,'me');return true;
+}
+function towerUpCost(cell){const c={ore:50*cell.lv};if(cell.t==='laser')c.gas=20*cell.lv;return c}
+function upgradeTower(r,c){
+  const cell=S.me.grid[r][c];if(!cell||cell.kind!=='tower')return;
+  if(cell.lv>=3){toast('최대 레벨');return}
+  if(!pay(S.me,towerUpCost(cell),'tower-upgrade'))return;
+  cell.lv++;L.info('BUILD',{action:'upgrade',r,c,lv:cell.lv,pow:towerPow(cell)});feed(`${BLD[cell.t].name} Lv${cell.lv}`,'me');render();
+}
+function sellCell(r,c){
+  const cell=S.me.grid[r][c];if(!cell||['hq','rock'].includes(cell.kind))return;
+  if(cell.kind==='guard'){releaseGuard(S.me,S.me.units.find(u=>u.id===cell.uid));ui.cell=null;render();return}
+  const id=cell.kind==='wall'?'wall':cell.t;const refund={};
+  for(const k in BLD[id].cost)refund[k]=Math.floor(BLD[id].cost[k]/2);
+  for(const k in refund)S.me[k]+=refund[k];
+  S.me.grid[r][c]=null;ui.cell=null;
+  L.info('EXEC',{why:'sell',id,refund});feed(`${BLD[id].name} 철거 (환불 ${costStr(refund)})`,'me');render();
+}
+function placeGuard(r,c,type){
+  const u=S.me.units.find(x=>x.type===type&&x.loc==='home'&&!x.guard);
+  if(!u){toast('배치 가능한 대기 유닛이 없습니다');return}
+  if(S.me.grid[r][c]){toast('이미 차 있는 칸');return}
+  u.guard=[r,c];S.me.grid[r][c]={kind:'guard',uid:u.id};
+  L.info('BUILD',{action:'guard',unit:u.id,type,r,c});render();
+}
+function releaseGuard(side,u){
+  if(!u||!u.guard)return;const [r,c]=u.guard;
+  if(side.grid[r][c]&&side.grid[r][c].kind==='guard')side.grid[r][c]=null;u.guard=null;
+}
+function purge(side,deadIds){
+  const set=new Set(deadIds);
+  side.units.filter(u=>set.has(u.id)).forEach(u=>releaseGuard(side,u));
+  side.units=side.units.filter(u=>!set.has(u.id));
+}
+
+/* ---------- Turn flow ---------- */
+function beginTurn(first){
+  S.turn++;
+  [S.me,S.en].forEach(s=>s.units.forEach(u=>u.moved=false));
+  allSlots(S.me).forEach(s=>{s.spun=false;s.spinning=false;s.display=null});
+  if(!first)farm();
+  S.phase='maint';ui.tab='base';ui.sel={};
+  L.info('TURN',{turn:S.turn,phase:'maint',me:{ore:S.me.ore,gas:S.me.gas,hp:S.me.hp,units:S.me.units.length,slots:allSlots(S.me).length},
+    en:{hp:S.en.hp,units:S.en.units.length,slots:allSlots(S.en).length},owners:S.nodes.map(n=>n.owner||'-')});
+  feed(`── 턴 ${S.turn} · 정비 페이즈 ──`,'gold');
+  render();
+}
+function farm(){
+  const gain={me:{ore:0,gas:0},en:{ore:0,gas:0}};
+  S.nodes.forEach(n=>{if(!n.owner)return;const side=n.owner==='me'?S.me:S.en;
+    for(const k in n.yield){side[k]+=n.yield[k];gain[n.owner][k]+=n.yield[k]}});
+  if(gain.me.ore||gain.me.gas)feed(`점령지 수입 ⛏${gain.me.ore} ⛽${gain.me.gas}`,'me');
+  L.info('EXEC',{why:'farm-income',gain});
+}
+function startAction(){
+  if(S.phase!=='maint'||busy)return;
+  if(S.spinning>0){toast('슬롯이 도는 중입니다');return}
+  const un=allSlots(S.me).filter(s=>!s.spun).length;
+  const go=()=>{S.phase='action';ui.tab='map';ui.tool=null;ui.cell=null;ui.sel={};
+    L.info('TURN',{turn:S.turn,phase:'action'});feed('행동 페이즈: 부대를 보내세요','gold');render()};
+  if(un>0){
+    modal({title:'슬롯을 아직 안 돌렸어요',body:`돌리지 않은 슬롯이 ${un}칸 있습니다. 이번 턴에는 다시 돌릴 수 없습니다.`,
+      buttons:[{label:'돌리고 오기',cls:'gray',value:false},{label:'그냥 진행',cls:'red',value:true}]}).then(v=>v&&go());
+  }else go();
+}
+async function endTurn(){
+  if(S.phase!=='action'||busy)return;
+  busy=true;S.phase='enemy';ui.sel={};render();
+  L.info('TURN',{turn:S.turn,phase:'enemy-start'});
+  try{
+    await sleep(350);enemyMaintenance();render();await sleep(450);
+    await enemyAction();
+  }catch(e){L.error('AI',{error:String(e&&e.stack||e),next:'report this log'});console.error(e)}
+  busy=false;
+  if(S.over){render();return}
+  beginTurn();
+}
+
+/* ---------- Combat (placeholder auto-resolve) ---------- */
+function runBattle({kind,att,attUnits,def,defUnits,node}){
+  const Araw=attackPower(att,attUnits,kind==='base');
+  let Draw,note='';
+  if(kind==='base'){const p=defParts(def);Draw=p.total;note=`타워 ${p.tow.toFixed(0)} · 벽 ${p.walls} (×${p.mult.toFixed(2)}) · 수비병 ${p.un.toFixed(0)}`}
+  else{const bonus=node&&node.isBase&&node.owner===keyOf(def)?CFG.nodeBaseDefMult:1;Draw=attackPower(def,defUnits,false)*bonus;if(bonus>1)note='기지화된 점령지 수비 ×'+bonus}
+  const rA=.85+.3*rnd(),rD=.85+.3*rnd();
+  const A=Araw*rA,D=Draw*rD,attWon=Draw===0||A>D;
+  const W=attWon?A:D,Lo=attWon?D:A,ratio=W>0?Math.min(.85,Lo/W*.7):0;
+  const killN=(arr,r)=>shuffle(arr).slice(0,Math.round(arr.length*r));
+  let attDead,defDead;
+  if(attWon){attDead=killN(attUnits,ratio);defDead=kind==='base'?killN(defUnits,.6):defUnits.slice()}
+  else{attDead=attUnits.slice();defDead=killN(defUnits,ratio)}
+  const survivors=attUnits.filter(u=>!attDead.includes(u));
+  let dmg=0;if(kind==='base'&&attWon)dmg=Math.min(40,10+4*survivors.length);
+  const res={kind,att,def,node,attWon,A,D,Araw,Draw,rA,rD,attDead,defDead,survivors,dmg,note,attUnitsBefore:attUnits.slice(),defUnitsBefore:defUnits.slice()};
+  purge(att,attDead.map(u=>u.id));purge(def,defDead.map(u=>u.id));
+  if(dmg)def.hp=Math.max(0,def.hp-dmg);
+  L.info('BATTLE',{kind,attacker:keyOf(att),node:node?node.id:'-',attUnits:attUnits.length,defUnits:defUnits.length,
+    Araw:Araw.toFixed(1),Draw:Draw.toFixed(1),rollA:rA.toFixed(2),rollD:rD.toFixed(2),A:A.toFixed(1),D:D.toFixed(1),
+    winner:attWon?keyOf(att):keyOf(def),attLost:attDead.length,defLost:defDead.length,baseDmg:dmg,defHp:def.hp,note});
+  if(def.hp<=0&&!S.over){S.over=keyOf(att);L.info('RESULT',{winner:S.over,turn:S.turn})}
+  return res;
+}
+async function showResult(res,opts={}){
+  const meAtt=res.att.isPlayer,meWon=meAtt?res.attWon:!res.attWon;
+  const meP=meAtt?res.A:res.D,enP=meAtt?res.D:res.A;
+  const meLost=meAtt?res.attDead:res.defDead,enLost=meAtt?res.defDead:res.attDead;
+  const where=res.kind==='base'?(meAtt?'적 기지 습격':'아군 기지 방어'):`길목 ${res.node.idx+1} 교전`;
+  const buttons=[{label:'확인',cls:'blue',value:'ok'}];
+  let extra='';
+  if(opts.offerConvert){
+    const ok=S.me.ore>=CFG.convertCost;
+    buttons.unshift({label:`기지로 전환 (⛏${CFG.convertCost})`,cls:'gold',value:'convert',disabled:!ok});
+    extra=`<p>🏗 승리한 점령지를 <b>기지</b>로 바꾸면 슬롯 1칸이 추가됩니다.${ok?'':' <span style="color:#ff9d97">(광석 부족 · 나중에 점령지 패널에서 전환 가능)</span>'}</p>`;
+  }
+  const v=await modal({title:`${where} — ${meWon?'승리!':'패배'}`,cls:meWon?'win':'lose',
+    body:`<div class="vs"><div class="s me ${meWon?'win':''}">아군<b>${meP.toFixed(0)}</b></div><div class="x">VS</div><div class="s en ${!meWon?'win':''}">적<b>${enP.toFixed(0)}</b></div></div>
+    <div class="kv"><span>아군 손실</span><span>${chips(null,meLost)}</span></div>
+    <div class="kv"><span>적 손실</span><span>${chips(null,enLost)}</span></div>
+    ${res.dmg?`<div class="kv"><span>기지 피해</span><span style="color:#ff9d97">-${res.dmg} HP (${res.def.isPlayer?'아군':'적'} 기지)</span></div>`:''}
+    ${res.note?`<div class="hint">수비 내역: ${res.note}</div>`:''}
+    <div class="hint">※ 전투는 임시로 전력 비교(±15% 변동)만 계산합니다.</div>${extra}`,buttons});
+  const msg=`${where}: ${meWon?'승리':'패배'} (${meP.toFixed(0)} vs ${enP.toFixed(0)})`;
+  feed(msg,meWon?'me':'en');
+  return v;
+}
+
+/* ---------- Movement ---------- */
+function claimNode(side,node,won){
+  const k=keyOf(side);
+  if(node.owner!==k){
+    node.owner=k;node.canConvert=false;
+    if(node.isBase&&node.slot){node.slot.lvl=0;node.slot.spun=!side.isPlayer?true:false;node.slot.display=null}
+    L.info('MOVE',{event:'node-claimed',node:node.id,by:k,isBase:node.isBase});
+    feed(`길목 ${node.idx+1} 점령지: ${side.isPlayer?'아군':'적'} 점령`,side.isPlayer?'me':'en');
+  }
+  if(won&&!node.isBase)node.canConvert=true;
+}
+function convertNode(side,node){
+  if(node.owner!==keyOf(side)||node.isBase)return false;
+  if(!pay(side,{ore:CFG.convertCost},'convert-node'))return false;
+  node.isBase=true;node.canConvert=false;node.slot=newSlot();
+  L.info('MOVE',{event:'node-converted',node:node.id,by:keyOf(side),totalSlots:allSlots(side).length});
+  feed(`길목 ${node.idx+1} 기지화! 슬롯 +1 (${side.isPlayer?'아군':'적'})`,side.isPlayer?'gold':'en');
+  return true;
+}
+async function dispatch(side,units,lane,target){
+  units=units.filter(u=>side.units.includes(u));
+  if(!units.length)return;
+  const foe=foeOf(side),node=S.nodes[lane],origin=units[0].loc,who=keyOf(side);
+  L.info('MOVE',{side:who,units:units.length,from:origin,lane:lane+1,target,power:attackPower(side,units,target==='base').toFixed(1)});
+  units.forEach(u=>{releaseGuard(side,u);u.moved=true});
+
+  if(origin==='home'){
+    let foes=unitsAt(foe,node.id);
+    if(foes.length){
+      const choice=await encounter(side,units,foes,node);
+      L.info('DECISION',{who:side.isPlayer?'player':'player(defender)',event:'encounter',node:node.id,choice});
+      if(choice==='retreat'){
+        if(side.isPlayer){units.forEach(u=>u.moved=false);feed(`길목 ${lane+1} 교전을 피해 퇴각`,'me');return}
+        foes.forEach(u=>{u.loc='home';u.moved=true});feed(`아군이 길목 ${lane+1}에서 퇴각`,'me');foes=[];
+      }else{
+        const res=runBattle({kind:'node',att:side,attUnits:units,def:foe,defUnits:foes,node});
+        if(res.attWon){res.survivors.forEach(u=>u.loc=node.id);claimNode(side,node,true)}
+        const pWon=side.isPlayer&&res.attWon&&!node.isBase;
+        const v=await showResult(res,{offerConvert:pWon});
+        if(v==='convert')convertNode(S.me,node);
+        render();return;
+      }
+    }
+    if(target==='node'){units.forEach(u=>u.loc=node.id);claimNode(side,node,false);render();return}
+    // pass through the lane to the enemy base
+    return assaultBase(side,units,lane,origin);
+  }
+  if(origin===node.id){
+    if(target==='home'){units.forEach(u=>u.loc='home');feed(`${side.isPlayer?'아군':'적'} 부대 귀환`,side.isPlayer?'me':'en');return}
+    return assaultBase(side,units,lane,origin);
+  }
+}
+async function assaultBase(side,units,lane,origin){
+  const foe=foeOf(side);
+  units.forEach(u=>u.loc='lane'+lane);
+  let defUnits;
+  if(foe.isPlayer){
+    const recalled=await recallModal(units,lane);
+    recalled.forEach(u=>u.loc='home');
+    defUnits=unitsAt(foe,'home');
+  }else{
+    const p=defParts(foe);
+    const ok=await modal({title:'적 기지 습격',body:`길목 ${lane+1}을 통해 적 기지에 진입합니다.<div class="vs"><div class="s me">아군 공격<b>${attackPower(side,units,true).toFixed(0)}</b></div><div class="x">VS</div><div class="s en">적 방어(추정)<b style="font-size:16px">${fuzz(p.total)}</b></div></div><div class="hint">공성차는 기지 습격에서 전력 ×1.5. 타워·벽·수비병이 방어력에 반영됩니다.</div>`,
+      buttons:[{label:'취소',cls:'gray',value:false},{label:'습격!',cls:'red',value:true}]});
+    if(!ok){units.forEach(u=>{u.loc=origin;u.moved=false});feed('습격 취소 · 부대는 출발지로 복귀','me');render();return}
+    defUnits=unitsAt(foe,'home');
+  }
+  const res=runBattle({kind:'base',att:side,attUnits:units,def:foe,defUnits});
+  res.survivors.forEach(u=>u.loc='home');
+  await showResult(res);
+  render();
+  if(S.over)await gameOver();
+}
+
+/* ---------- Modals ---------- */
+function modal(o){
+  return new Promise(res=>{
+    const el=document.createElement('div');el.className='modal-back';
+    el.innerHTML=`<div class="modal ${o.cls||''}"><h2>${o.title}</h2><div class="mbody">${o.body}</div><div class="mbtns">${o.buttons.map((b,i)=>`<button class="btn ${b.cls||'blue'}" data-i="${i}" ${b.disabled?'disabled':''}>${b.label}</button>`).join('')}</div></div>`;
+    el.addEventListener('click',e=>{const b=e.target.closest('button[data-i]');if(!b)return;
+      const bt=o.buttons[+b.dataset.i];const val=typeof bt.value==='function'?bt.value(el):bt.value;el.remove();res(val)});
+    $('#modal-root').appendChild(el);
+  });
+}
+function encounter(side,units,foes,node){
+  const mine=side.isPlayer;
+  const myP=attackPower(mine?S.me:S.me,mine?units:foes,false),enP=attackPower(S.en,mine?foes:units,false);
+  const myU=mine?units:foes,enU=mine?foes:units;
+  const bonusTxt=node.isBase?`<div class="hint">기지화된 점령지 — 수비측 ×${CFG.nodeBaseDefMult}</div>`:'';
+  return modal({title:mine?`길목 ${node.idx+1}에서 적과 조우!`:`적이 길목 ${node.idx+1}의 아군에게 접근!`,
+    body:`<div>${mine?'적 병력을 확인하고 선택하세요.':'접근하는 적 병력을 보고 선택하세요. 퇴각하면 아군은 기지로 돌아가고 점령지를 내줍니다.'}</div>
+    <div class="vs"><div class="s me">아군 ${chips(S.me,myU)}<b>${myP.toFixed(0)}</b></div><div class="x">VS</div>
+    <div class="s en">적 ${chips(S.en,enU)}<b style="font-size:17px">${fuzz(enP)}</b></div></div>${bonusTxt}`,
+    buttons:[{label:'퇴각',cls:'gray',value:'retreat'},{label:'전투!',cls:'red',value:'fight'}]});
+}
+async function recallModal(attackers,lane){
+  const field=S.me.units.filter(u=>u.loc!=='home'&&u.loc!==undefined&&/^n\d+$/.test(u.loc));
+  const groups={};field.forEach(u=>(groups[u.loc]=groups[u.loc]||[]).push(u));
+  const p=defParts(S.me),aP=attackPower(S.en,attackers,true);
+  const rows=Object.entries(groups).map(([loc,us])=>`<label class="ck"><input type="checkbox" data-loc="${loc}" checked> 길목 ${+loc.slice(1)+1} 점령지 부대 ${chips(S.me,us)} (전력 ${attackPower(S.me,us,false).toFixed(0)}) → 기지로 회군</label>`).join('');
+  const picked=await modal({title:'⚠ 적이 기지로 쳐들어왔다!',cls:'lose',
+    body:`<div>길목 ${lane+1}을 통해 접근 중: ${chips(S.en,attackers)}</div>
+    <div class="vs"><div class="s me">아군 방어(현재)<b>${p.total.toFixed(0)}</b></div><div class="x">VS</div><div class="s en">적 공격(추정)<b style="font-size:17px">${fuzz(aP)}</b></div></div>
+    ${rows?`<div>중간 지점의 병력 중 일부를 불러 방어에 가세시킬 수 있습니다.</div>${rows}`:'<div class="hint">지원 가능한 원정 부대가 없습니다.</div>'}`,
+    buttons:[{label:'방어 시작',cls:'red',value:el=>[...el.querySelectorAll('input[data-loc]:checked')].map(i=>i.dataset.loc)}]});
+  const out=field.filter(u=>picked.includes(u.loc));
+  L.info('DECISION',{who:'player',event:'recall-defense',groups:picked,units:out.length});
+  if(out.length)feed(`원정 부대 ${out.length}기 회군`,'me');
+  return out;
+}
+async function gameOver(){
+  const won=S.over==='me';
+  L.info('RESULT',{winner:S.over,turn:S.turn});
+  const v=await modal({title:won?'🏆 승리! 적 기지를 함락했습니다':'💀 패배… 기지가 무너졌습니다',
+    body:`턴 ${S.turn}에서 종료. (시드 ${S.seed})`,buttons:[{label:'새 게임',cls:'gold',value:'new'}]});
+  startScreen();
+}
+async function startScreen(){
+  const url=new URLSearchParams(location.search);
+  const v=await modal({title:'슬롯 크래프트 <small style="font:11px var(--mono);color:var(--mut)">'+VERSION+' · TEST BUILD</small>',
+    body:`<p>슬롯을 돌려 <b>광석/가스</b>를 뽑고, 기지를 지어 길목을 지키고, 부대를 보내 중간 점령지와 적 기지를 차지하세요.</p>
+    <div class="kv"><span>난이도</span><select id="sd"><option value="easy">쉬움</option><option value="normal" selected>보통</option><option value="hard">어려움</option></select></div>
+    <div class="kv"><span>파밍 장소 수</span><select id="sf"><option>2</option><option selected>3</option><option>4</option><option>5</option></select></div>
+    <div class="kv"><span>시드 (비우면 랜덤)</span><input type="text" id="ss" size="10" value="${url.get('seed')||''}"></div>
+    <div class="hint">연구/교육용 테스트 빌드입니다.</div>`,
+    buttons:[{label:'게임 시작',cls:'gold',value:el=>({diff:el.querySelector('#sd').value,farms:+el.querySelector('#sf').value,seed:el.querySelector('#ss').value.trim()===''?null:+el.querySelector('#ss').value})}]});
+  newGame(v);
+}
+
+/* ---------- Enemy AI ---------- */
+function enemyMaintenance(){
+  const e=S.en,D=S.dcfg;
+  const slots=allSlots(e).length;
+  let income=0;for(let i=0;i<slots;i++)income+=rint(5,10)*10+10*Math.floor((S.turn-1)/3);
+  income=Math.round(income*D.income);
+  e.ore+=income;const gasGain=S.turn>=4?Math.round(20*D.income):0;e.gas+=gasGain;
+  L.info('AI',{phase:'maint',turn:S.turn,slots,income,gasGain,ore:e.ore,gas:e.gas});
+  const desiredTowers=Math.min(12,Math.round((2+S.turn*.8)*D.build));
+  let guard=0,built=[],bought=[];
+  const empty=()=>{const cs=[];e.grid.forEach((row,r)=>row.forEach((c,q)=>{if(!c)cs.push([r,q])}));return cs};
+  const towers=()=>e.grid.flat().filter(c=>c&&c.kind==='tower').length;
+  const walls=()=>e.grid.flat().filter(c=>c&&c.kind==='wall').length;
+  while(guard++<40){
+    const act=rnd();
+    if(towers()<desiredTowers&&act<.4){
+      const id=e.gas>=40&&e.ore>=50&&rnd()<.4?'laser':'gun';
+      const cs=empty();if(!cs.length)break;const [r,q]=pick(cs);
+      if(canPayQ(e,BLD[id].cost)&&placeBuilding(e,id,r,q)){built.push(id);continue}
+    }
+    if(act<.85&&e.units.length<CFG.unitCap){
+      const types=['marine'];if(e.gas>=20&&e.ore>=50)types.push('raider','raider');if(e.gas>=40&&e.ore>=70)types.push('siege');
+      const t=pick(types);if(produce(e,t)){bought.push(t);continue}
+    }
+    if(walls()<8&&e.ore>=15&&rnd()<.5){const cs=empty();if(cs.length){const [r,q]=pick(cs);if(placeBuilding(e,'wall',r,q)){built.push('wall');continue}}}
+    if(e.ore>=200&&rnd()<.3){upgradeUnitType(e,pick(['marine','raider']));continue}
+    break;
+  }
+  L.info('AI',{phase:'maint-done',built:built.join(','),bought:bought.join(','),ore:e.ore,gas:e.gas,def:defParts(e).total.toFixed(1),units:e.units.length});
+}
+async function enemyAction(){
+  const e=S.en,me=S.me,D=S.dcfg;
+  S.nodes.filter(n=>n.owner==='en'&&n.canConvert&&!n.isBase&&e.ore>=CFG.convertCost).forEach(n=>convertNode(e,n));
+  const myDef=defParts(me).total,orders=[];
+  for(const n of S.nodes){
+    const sq=e.units.filter(u=>u.loc===n.id&&!u.moved);
+    if(sq.length>=3){
+      const P=attackPower(e,sq,true),thr=myDef/D.aggr;
+      L.info('AI',{phase:'action',decision:'node-squad',node:n.id,units:sq.length,power:P.toFixed(1),myDef:myDef.toFixed(1),threshold:thr.toFixed(1),go:P>thr});
+      if(P>thr)orders.push({units:sq,lane:n.idx,target:'base'});
+    }
+  }
+  const home=e.units.filter(u=>u.loc==='home'&&!u.guard&&!u.moved);
+  if(home.length>=D.sendMin){
+    const k=Math.max(2,Math.ceil(home.length*.7));
+    const sq=home.sort((a,b)=>unitPow(e,b)-unitPow(e,a)).slice(0,k);
+    const P=attackPower(e,sq,true);
+    const lanes=S.nodes.map(n=>({n,mine:attackPower(me,unitsAt(me,n.id),false)}));
+    if(P>myDef*1.1/D.aggr){
+      const lane=lanes.sort((a,b)=>a.mine-b.mine)[0].n.idx;
+      L.info('AI',{phase:'action',decision:'rush-base',units:sq.length,power:P.toFixed(1),myDef:myDef.toFixed(1),threshold:(myDef*1.1/D.aggr).toFixed(1),lane:lane+1});
+      orders.push({units:sq,lane,target:'base'});
+    }else{
+      const Pn=attackPower(e,sq,false);
+      const cand=lanes.filter(x=>Pn>x.mine).sort((a,b)=>(a.n.owner==='en'?1:0)-(b.n.owner==='en'?1:0)||a.mine-b.mine);
+      L.info('AI',{phase:'action',decision:'take-node',units:sq.length,power:Pn.toFixed(1),cand:cand.map(x=>x.n.id).join(',')||'none'});
+      if(cand.length)orders.push({units:sq,lane:cand[0].n.idx,target:'node'});
+      else L.info('AI',{phase:'action',decision:'hold',reason:'no node weaker than squad'});
+    }
+  }else L.info('AI',{phase:'action',decision:'hold',home:home.length,sendMin:D.sendMin});
+  for(const o of orders){
+    if(S.over)return;
+    feed(`적 부대(${o.units.length}기)가 길목 ${o.lane+1}로 이동!`,'en');render();await sleep(500);
+    await dispatch(e,o.units,o.lane,o.target);
+    render();await sleep(300);
+  }
+}
+
+/* ---------- Rendering ---------- */
+function render(){renderSide();renderTabs();renderView();renderSlots();renderPanel();renderLog()}
+function renderSide(){
+  const p=S.phase,names={maint:'정비 페이즈',action:'행동 페이즈',enemy:'적의 턴',over:'종료'};
+  const d=defParts(S.me);
+  const army=S.me.units.length;
+  $('#side').innerHTML=`
+  <div class="logo">SLOT CRAFT<small>${VERSION} · TEST · seed ${S.seed}</small></div>
+  <div class="phase ${p}"><b>${names[p]}</b><span>TURN ${S.turn} · ${S.dcfg.name}</span></div>
+  <div class="chips">
+    <div class="chip ore">ORE<b>${S.me.ore}</b></div>
+    <div class="chip gas">GAS<b>${S.me.gas}</b>${S.me.gasUnlocked?'':'<i>슬롯 미해금</i>'}</div>
+  </div>
+  <div><div class="lbl"><span>내 기지 HP</span><span>${S.me.hp}</span></div><div class="bar"><div style="width:${S.me.hp}%;background:var(--me)"></div></div></div>
+  <div><div class="lbl"><span>적 기지 HP</span><span>${S.en.hp}</span></div><div class="bar"><div style="width:${S.en.hp}%;background:var(--en)"></div></div></div>
+  <div class="kv"><span>방어력</span><b>${d.total.toFixed(0)}</b></div>
+  <div class="kv"><span>보유 유닛</span><b>${army}/${CFG.unitCap}</b></div>
+  <div class="kv"><span>슬롯 칸</span><b>${allSlots(S.me).length}</b></div>
+  ${p==='maint'?`<button class="btn big red" data-act="startAction" ${S.spinning||busy?'disabled':''}>행동 페이즈 ▶</button>`:
+    p==='action'?`<button class="btn big red" data-act="endTurn">턴 종료 ▶</button>`:`<button class="btn big gray" disabled>${p==='enemy'?'적 행동 중…':'—'}</button>`}
+  <div class="feed" id="feed">${S.feed.slice(-40).map(f=>`<div class="${f.cls}">${f.msg}</div>`).join('')}</div>
+  <div style="display:flex;gap:6px"><button class="btn sm gray" data-act="logopen">로그</button><button class="btn sm gray" data-act="restart">재시작</button></div>`;
+  const f=$('#feed');f.scrollTop=f.scrollHeight;
+}
+function renderTabs(){
+  $('#tabs').innerHTML=`<button class="tab ${ui.tab==='base'?'on':''}" data-act="tab" data-v="base">🏰 내 기지</button><button class="tab ${ui.tab==='map'?'on':''}" data-act="tab" data-v="map">🗺 전장 지도</button>`;
+}
+function renderView(){
+  $('#view').innerHTML=ui.tab==='base'?baseHtml():mapHtml();
+}
+function cellHtml(r,c){
+  const cell=S.me.grid[r][c];let cls='cell',inner='';
+  const editable=S.phase==='maint';
+  if(cell){
+    if(cell.kind==='hq'){cls+=' hq';inner='🏰'}
+    else if(cell.kind==='rock'){cls+=' rock';inner='🪨'}
+    else if(cell.kind==='wall')inner='🧱';
+    else if(cell.kind==='tower')inner=`${BLD[cell.t].icon}<span class="lv">L${cell.lv}</span>`;
+    else if(cell.kind==='guard'){const u=S.me.units.find(x=>x.id===cell.uid);cls+=' guard';inner=u?UNITS[u.type].icon:'?'}
+  }
+  if(ui.cell&&ui.cell[0]===r&&ui.cell[1]===c)cls+=' sel';
+  if(editable&&ui.tool&&!cell)cls+=' tool';
+  return `<button class="${cls}" data-act="cell" data-r="${r}" data-c="${c}">${inner}</button>`;
+}
+function cellInfo(){
+  if(!ui.cell)return '<div class="hint">타일을 선택하면 정보가 표시됩니다.</div>';
+  const [r,c]=ui.cell,cell=S.me.grid[r][c];if(!cell)return '';
+  const ed=S.phase==='maint';
+  if(cell.kind==='tower'){const uc=towerUpCost(cell);return `<div class="grp"><b>${BLD[cell.t].icon}${BLD[cell.t].name} Lv${cell.lv}</b><div class="kv"><span>전력</span><span>${towerPow(cell).toFixed(0)}</span></div>
+    <div style="display:flex;gap:6px;margin-top:6px"><button class="btn sm green" data-act="upTower" ${ed&&cell.lv<3?'':'disabled'}>강화 ${cell.lv<3?costStr(uc):'MAX'}</button><button class="btn sm gray" data-act="sell" ${ed?'':'disabled'}>철거</button></div></div>`}
+  if(cell.kind==='wall')return `<div class="grp"><b>🧱 벽</b><div class="hint">기지 방어 +3%</div><button class="btn sm gray" data-act="sell" ${ed?'':'disabled'}>철거</button></div>`;
+  if(cell.kind==='guard'){const u=S.me.units.find(x=>x.id===cell.uid);return `<div class="grp"><b>${UNITS[u.type].icon}수비 배치: ${UNITS[u.type].name}</b><div class="hint">배치 유닛은 방어 전력 ×1.25. 부대 편성에는 쓸 수 없습니다.</div><button class="btn sm gray" data-act="sell" ${ed?'':'disabled'}>회수</button></div>`}
+  if(cell.kind==='rock')return '<div class="grp"><b>🪨 바위</b><div class="hint">건설 불가 지형</div></div>';
+  return '<div class="grp"><b>🏰 본부</b><div class="hint">HP가 0이 되면 패배합니다.</div></div>';
+}
+function baseHtml(){
+  const d=defParts(S.me);let g='';
+  for(let r=0;r<CFG.grid;r++)for(let c=0;c<CFG.grid;c++)g+=cellHtml(r,c);
+  return `<div class="basewrap"><div><h3>내 기지 (아래쪽 진영)</h3><div class="grid">${g}</div>
+    <div class="hint">${S.phase==='maint'?(ui.tool?'선택한 도구로 빈 타일을 클릭하세요. (Esc: 해제)':'오른쪽 패널에서 건설/배치 도구를 고르세요.'):'정비 페이즈에서만 편집할 수 있습니다.'}</div></div>
+    <div class="info"><h3>방어 현황</h3>
+      <div class="kv"><span>타워 전력</span><b>${d.tow.toFixed(0)}</b></div>
+      <div class="kv"><span>벽 ${d.walls}개 보너스</span><b>×${d.mult.toFixed(2)}</b></div>
+      <div class="kv"><span>기지 내 유닛</span><b>${d.un.toFixed(0)}</b></div>
+      <div class="kv"><span>총 방어력</span><b style="color:var(--gold)">${d.total.toFixed(0)}</b></div>
+      <div class="hint">기지에 남긴 유닛은 방어에 쓰이고, 행동 페이즈에 내보내면 빠집니다.</div>
+      ${cellInfo()}</div></div>`;
+}
+function mapHtml(){
+  const n=S.nodes.length;
+  let svg='<svg viewBox="0 0 100 100" preserveAspectRatio="none">';
+  S.nodes.forEach((nd,i)=>{const x=(i+1)/(n+1)*100;svg+=`<polyline class="lane ${ui.lane===i?'on':''}" points="50,86 ${x},50 50,14"/>`});
+  svg+='</svg>';
+  const nodes=S.nodes.map((nd,i)=>{
+    const x=(i+1)/(n+1)*100,mine=unitsAt(S.me,nd.id),en=unitsAt(S.en,nd.id);
+    const own=nd.owner==='me'?'아군 점령':nd.owner==='en'?'적 점령':'중립';
+    const conv=nd.owner==='me'&&nd.canConvert&&!nd.isBase;
+    return `<div class="node ${nd.owner||''} ${ui.lane===i?'lane-on':''}" style="left:${x}%" data-act="lane" data-i="${i}">
+      <div class="ic">${nd.isBase?'🏯':(nd.yield.gas?'⛽':'⛏')}</div><b>길목 ${i+1}${nd.isBase?' 기지':''}</b>
+      <div class="own">${own}</div><div class="yl">수입 ${costStr(nd.yield)}</div>
+      <div class="units"><span class="m">${mine.length?'아군 '+chips(S.me,mine):''}</span> <span class="e">${en.length?'적 '+chips(S.en,en):''}</span></div>
+      ${nd.isBase?'<div class="own">슬롯 +1</div>':''}
+      ${conv?`<button class="btn sm gold" data-act="convert" data-i="${i}">기지로 전환 ⛏${CFG.convertCost}</button>`:''}</div>`;
+  }).join('');
+  return `<div class="map">${svg}
+    <div class="mbase en"><b>👾 적 기지</b><div class="bar"><div style="width:${S.en.hp}%;background:var(--en)"></div></div><small>HP ${S.en.hp}</small></div>
+    ${nodes}
+    <div class="mbase me"><b>🏰 내 기지</b><div class="bar"><div style="width:${S.me.hp}%;background:var(--me)"></div></div><small>HP ${S.me.hp} · 대기 ${S.me.units.filter(u=>u.loc==='home').length}기</small></div></div>`;
+}
+function renderSlots(){
+  const slots=allSlots(S.me),n=slots.length;
+  $('#slots').innerHTML=slots.map((sl,i)=>{
+    const tag=S.me.slots.includes(sl)?(i===0?'기본 슬롯':'기지 슬롯'):'점령지 슬롯';
+    const [a,b]=slotRange(sl),dsp=sl.display||['','??',''];
+    const pips=Array.from({length:CFG.slotMaxLvl},(_,k)=>`<i class="${k<sl.lvl?'on':''}"></i>`).join('');
+    const ed=S.phase==='maint'&&!sl.spun&&!sl.spinning&&!busy;
+    return `<div class="slot ${sl.res} ${sl.spun&&!sl.spinning?'done':''} ${sl.spinning?'spin':''}" style="--tilt:${((i-(n-1)/2)*1.6).toFixed(1)}deg">
+      <div class="tag">${tag}</div>
+      <div class="reel"><div class="a">${dsp[0]}</div><div class="b">${dsp[1]}</div><div class="c">${dsp[2]}</div></div>
+      <div class="rng">${RES[sl.res].icon} ${a}~${b}</div><div class="pips">${pips}</div>
+      <div class="row"><button class="btn sm ${sl.res==='gas'?'green':'orange'}" data-act="spin" data-id="${sl.id}" ${ed?'':'disabled'}>${sl.spun?'완료':'SPIN'}</button>
+      ${S.me.gasUnlocked?`<button class="btn sm gray" data-act="toggleRes" data-id="${sl.id}" ${ed?'':'disabled'} title="광석/가스 전환">⇄</button>`:''}</div></div>`;
+  }).join('')+`<div style="align-self:center;padding:0 8px"><button class="btn gold" data-act="spinAll" ${S.phase==='maint'&&!S.spinning&&!busy&&slots.some(s=>!s.spun)?'':'disabled'}>전체 스핀 🎰</button></div>`;
+}
+function itemHtml({icon,name,sub,cost,selected,disabled,act,data,btn}){
+  const ok=!cost||canPayQ(S.me,cost);
+  return `<div class="item ${selected?'sel':''}"><div class="ic">${icon}</div><div class="tx"><b>${name}</b><small>${sub}</small>${cost?`<span class="cost ${ok?'':'no'}">${costStr(cost)}</span>`:''}</div>
+  <button class="btn sm ${act==='tool'?'blue':'green'}" data-act="${act}" ${data||''} ${disabled?'disabled':''}>${btn}</button></div>`;
+}
+function renderPanel(){
+  const el=$('#panel');
+  if(S.phase==='enemy'){el.innerHTML='<h3>적의 턴</h3><div class="hint">적이 기지를 정비하고 부대를 움직이는 중입니다…</div>';return}
+  if(S.phase==='action'){el.innerHTML=squadHtml();return}
+  const t=ui.shop;let body='';
+  const home=S.me.units.filter(u=>u.loc==='home');
+  if(t==='build'){
+    body=`<div class="hint">도구를 고른 뒤 기지 타일을 클릭해 설치합니다.</div>`+Object.entries(BLD).map(([id,b])=>itemHtml({icon:b.icon,name:b.name,sub:b.desc+(b.pow?` · 전력 ${b.pow}`:''),cost:b.cost,selected:ui.tool&&ui.tool.k==='build'&&ui.tool.id===id,act:'tool',data:`data-k="build" data-id="${id}"`,btn:ui.tool&&ui.tool.k==='build'&&ui.tool.id===id?'선택됨':'선택'})).join('');
+  }else if(t==='prod'){
+    body=Object.entries(UNITS).map(([id,u])=>{
+      const have=S.me.units.filter(x=>x.type===id).length,free=home.filter(x=>x.type===id&&!x.guard).length;
+      return itemHtml({icon:u.icon,name:`${u.name} Lv${S.me.ulv[id]}`,sub:`${u.desc} · 전력 ${unitPow(S.me,{type:id}).toFixed(0)} · 보유 ${have}`,cost:u.cost,act:'produce',data:`data-id="${id}"`,btn:'생산'});
+    }).join('')+`<h3 style="margin-top:10px">수비 배치</h3><div class="hint">대기 유닛을 기지 타일에 세워 방어 전력 ×1.25. 도구 선택 후 타일 클릭.</div>`+
+    Object.entries(UNITS).map(([id,u])=>{const free=home.filter(x=>x.type===id&&!x.guard).length;
+      const on=ui.tool&&ui.tool.k==='guard'&&ui.tool.id===id;
+      return itemHtml({icon:u.icon,name:u.name,sub:`대기 ${free}기`,selected:on,disabled:!free,act:'tool',data:`data-k="guard" data-id="${id}"`,btn:on?'선택됨':'배치'})}).join('');
+  }else if(t==='upg'){
+    body=`<div class="hint">유닛 종류별 강화는 모든 해당 유닛(적용 즉시)에 +25% 전력입니다. 타워는 기지에서 타일을 클릭해 강화하세요.</div>`+
+    Object.entries(UNITS).map(([id,u])=>{const lv=S.me.ulv[id];const c={ore:80*lv};if(id!=='marine')c.gas=25*lv;
+      return itemHtml({icon:u.icon,name:`${u.name} Lv${lv}`,sub:`전력 ${unitPow(S.me,{type:id}).toFixed(1)} → ${lv<5?(u.pow*(1+.25*lv)).toFixed(1):'MAX'}`,cost:lv<5?c:null,disabled:lv>=5,act:'upUnit',data:`data-id="${id}"`,btn:lv<5?'강화':'MAX'})}).join('');
+  }else{
+    const slots=allSlots(S.me);
+    body=`<div class="hint">슬롯 범위 강화: 최소 +10 / 최대 +20 (Lv 최대 ${CFG.slotMaxLvl}).</div>`+
+    slots.map((sl,i)=>{const [a,b]=slotRange(sl);const c={ore:100+80*sl.lvl};
+      return itemHtml({icon:RES[sl.res].icon,name:`슬롯 ${i+1} Lv${sl.lvl}`,sub:`범위 ${a}~${b} → ${sl.lvl<CFG.slotMaxLvl?(a+10)+'~'+(b+20):'MAX'}`,cost:sl.lvl<CFG.slotMaxLvl?c:null,disabled:sl.lvl>=CFG.slotMaxLvl,act:'upSlot',data:`data-id="${sl.id}"`,btn:'범위↑'})}).join('')+
+    itemHtml({icon:'➕',name:'슬롯 칸 추가',sub:`기지 슬롯 ${S.me.slots.length}/${CFG.maxHomeSlots}`,cost:S.me.slots.length<CFG.maxHomeSlots?{ore:150+100*(S.me.slots.length-1)}:null,disabled:S.me.slots.length>=CFG.maxHomeSlots,act:'addSlot',btn:'추가'})+
+    itemHtml({icon:'⛽',name:'가스 추출 해금',sub:S.me.gasUnlocked?'해금됨 · 슬롯의 ⇄ 버튼으로 전환':'슬롯에서 가스를 뽑을 수 있게 됩니다',cost:S.me.gasUnlocked?null:{ore:200},disabled:S.me.gasUnlocked,act:'unlockGas',btn:S.me.gasUnlocked?'완료':'해금'})+
+    `<div class="hint">점령지를 기지로 전환하면 슬롯이 하나 더 생깁니다.</div>`;
+  }
+  el.innerHTML=`<h3>정비 페이즈</h3><div class="stabs">${[['build','건설'],['prod','생산·배치'],['upg','유닛 강화'],['slot','슬롯 업그레이드']].map(([k,l])=>`<button class="stab ${t===k?'on':''}" data-act="shop" data-v="${k}">${l}</button>`).join('')}</div>${body}`;
+}
+function squadHtml(){
+  const locs=['home',...S.nodes.map(n=>n.id)];
+  const groups=locs.map(loc=>({loc,us:S.me.units.filter(u=>u.loc===loc&&!u.guard)})).filter(g=>g.us.length);
+  const anyField=groups.length>0;
+  let out=`<h3>행동 페이즈 · 부대 편성</h3><div class="hint">출발 지점의 유닛 수를 정하고 길목과 목적지를 고르세요. 한 유닛은 턴당 한 번만 이동합니다.</div>`;
+  if(!anyField)out+='<div class="hint">움직일 수 있는 유닛이 없습니다. 정비 페이즈에 유닛을 생산하세요.</div>';
+  groups.forEach(g=>{
+    const title=g.loc==='home'?'🏰 기지 대기':`📍 길목 ${+g.loc.slice(1)+1} 주둔`;
+    const types=[...new Set(g.us.map(u=>u.type))];
+    const sel=ui.sel[g.loc]=ui.sel[g.loc]||{};
+    const chosen=[];
+    let steps=types.map(t=>{
+      const avail=g.us.filter(u=>u.type===t&&!u.moved).length,tot=g.us.filter(u=>u.type===t).length;
+      const n=Math.min(sel[t]||0,avail);sel[t]=n;
+      return `<div class="step">${UNITS[t].icon} ${UNITS[t].name}<span style="flex:1"></span><button data-act="stepdn" data-loc="${g.loc}" data-t="${t}">−</button><span class="n">${n}/${avail}${tot>avail?` (+${tot-avail}이동함)`:''}</span><button data-act="stepup" data-loc="${g.loc}" data-t="${t}">＋</button></div>`;
+    }).join('');
+    const picked=pickUnits(g.loc);
+    const P=attackPower(S.me,picked,false);
+    let btns;
+    if(g.loc==='home'){
+      btns=`<div class="lanes">${S.nodes.map((n,i)=>`<button class="${ui.lane===i?'on':''}" data-act="lane" data-i="${i}">길목 ${i+1}</button>`).join('')}</div>
+      <div style="display:flex;gap:6px"><button class="btn sm blue" data-act="go" data-loc="home" data-target="node" ${picked.length?'':'disabled'}>점령지로 ▶</button><button class="btn sm red" data-act="go" data-loc="home" data-target="base" ${picked.length?'':'disabled'}>적 기지 급습 ▶▶</button></div>`;
+    }else{
+      btns=`<div style="display:flex;gap:6px"><button class="btn sm red" data-act="go" data-loc="${g.loc}" data-target="base" ${picked.length?'':'disabled'}>적 기지 습격 ▶▶</button><button class="btn sm gray" data-act="go" data-loc="${g.loc}" data-target="home" ${picked.length?'':'disabled'}>◀ 퇴각</button></div>`;
+    }
+    out+=`<div class="grp"><b>${title}</b>${steps}<div class="kv"><span>선택 전력</span><b>${P.toFixed(0)}</b></div>${btns}</div>`;
+  });
+  out+=`<div class="hint">• 길목에 적이 있으면 병력을 보고 <b>전투/퇴각</b>을 고릅니다.<br>• 기지에 남긴 유닛은 방어에 쓰입니다.<br>• 적이 쳐들어오면 중간 지점 병력을 일부 회군시킬 수 있습니다.</div>`;
+  return out;
+}
+function pickUnits(loc){
+  const sel=ui.sel[loc]||{},out=[];
+  for(const t in sel){out.push(...S.me.units.filter(u=>u.loc===loc&&!u.guard&&!u.moved&&u.type===t).slice(0,sel[t]))}
+  return out;
+}
+function renderLog(){
+  const d=$('#logdrawer');d.classList.toggle('open',ui.logOpen);
+  if(ui.logOpen){const p=$('#logpre');p.textContent=Logger.buf.join('\n');p.scrollTop=p.scrollHeight}
+}
+
+/* ---------- Event delegation ---------- */
+const ACT={
+  tab:el=>{ui.tab=el.dataset.v;render()},
+  shop:el=>{ui.shop=el.dataset.v;render()},
+  spin:el=>{const sl=allSlots(S.me).find(s=>s.id==+el.dataset.id);sl&&spinSlot(sl)&&renderSlots()},
+  spinAll:()=>spinAll(),
+  toggleRes:el=>toggleRes(allSlots(S.me).find(s=>s.id==+el.dataset.id)),
+  upSlot:el=>upgradeSlotRange(allSlots(S.me).find(s=>s.id==+el.dataset.id)),
+  addSlot:()=>addSlot(),unlockGas:()=>unlockGas(),
+  produce:el=>{if(S.phase==='maint'&&produce(S.me,el.dataset.id))render()},
+  upUnit:el=>{if(S.phase==='maint'&&upgradeUnitType(S.me,el.dataset.id))render()},
+  tool:el=>{const k=el.dataset.k,id=el.dataset.id;ui.tool=ui.tool&&ui.tool.k===k&&ui.tool.id===id?null:{k,id};ui.tab='base';render()},
+  cell:el=>{
+    const r=+el.dataset.r,c=+el.dataset.c,cell=S.me.grid[r][c];
+    if(S.phase==='maint'&&ui.tool&&!cell){
+      if(ui.tool.k==='build'){if(placeBuilding(S.me,ui.tool.id,r,c))render()}
+      else placeGuard(r,c,ui.tool.id);
+      return;
+    }
+    ui.cell=[r,c];render();
+  },
+  upTower:()=>ui.cell&&upgradeTower(...ui.cell),
+  sell:()=>ui.cell&&sellCell(...ui.cell),
+  startAction:()=>startAction(),endTurn:()=>endTurn(),
+  lane:el=>{ui.lane=+el.dataset.i;render()},
+  stepup:el=>{const l=el.dataset.loc,t=el.dataset.t;const sel=ui.sel[l]=ui.sel[l]||{};sel[t]=(sel[t]||0)+1;renderPanel()},
+  stepdn:el=>{const l=el.dataset.loc,t=el.dataset.t;const sel=ui.sel[l]=ui.sel[l]||{};sel[t]=Math.max(0,(sel[t]||0)-1);renderPanel()},
+  go:async el=>{
+    if(S.phase!=='action'||busy)return;
+    const loc=el.dataset.loc,target=el.dataset.target,units=pickUnits(loc);
+    if(!units.length)return;
+    const lane=loc==='home'?ui.lane:+loc.slice(1);
+    busy=true;
+    try{await dispatch(S.me,units,lane,target)}catch(e){L.error('MOVE',{error:String(e&&e.stack||e)});console.error(e)}
+    busy=false;ui.sel={};render();
+  },
+  convert:el=>{const n=S.nodes[+el.dataset.i];if(convertNode(S.me,n))render()},
+  logopen:()=>{ui.logOpen=true;renderLog()},logclose:()=>{ui.logOpen=false;renderLog()},
+  restart:()=>{if(!busy)startScreen()}
+};
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-act]');if(!el||el.disabled||!S)return;
+  if(el.closest('.modal-back'))return;
+  const f=ACT[el.dataset.act];f&&f(el);
+  e.stopPropagation&&0;
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ui){ui.tool=null;ui.cell=null;render()}});
+$('#loglevel').addEventListener('change',e=>{L.setLevel(e.target.value);L.info('INIT',{logLevel:e.target.value})});
+L.setSink(()=>{if(ui&&ui.logOpen)renderLog()});
+
+/* ---------- Self test (small, deterministic checks) ---------- */
+function selfTest(){
+  const out=[];const ok=(n,c)=>{out.push((c?'PASS ':'FAIL ')+n);L[c?'info':'error']('TEST',{name:n,pass:c})};
+  newGame({diff:'normal',farms:3,seed:42});
+  // 1) slot rolls within range, 10-step, ore lvl0 => 50..100
+  const sl=S.me.slots[0];const rolls=Array.from({length:500},()=>rollSlot(sl));
+  ok('slot lvl0 rolls in 50..100 step10',rolls.every(v=>v>=50&&v<=100&&v%10===0)&&new Set(rolls).size===6);
+  sl.lvl=2;const r2=Array.from({length:500},()=>rollSlot(sl));ok('slot lvl2 range 70..140',r2.every(v=>v>=70&&v<=140&&v%10===0));
+  sl.lvl=0;
+  // 2) cost check
+  S.me.ore=10;ok('pay fails when poor',pay(S.me,{ore:60},'test')===false&&S.me.ore===10);
+  S.me.ore=100;ok('pay succeeds',pay(S.me,{ore:60},'test')===true&&S.me.ore===40);
+  // 3) defense math
+  S.me.ore=500;placeBuilding(S.me,'gun',0,0);const d1=defParts(S.me).total;placeBuilding(S.me,'wall',0,1);const d2=defParts(S.me).total;
+  ok('tower adds defense (12)',Math.abs(d1-12)<1e-9);ok('wall adds +3%',Math.abs(d2/d1-1.03)<1e-9);
+  // 4) battle sanity
+  const a=[addUnit(S.me,'marine'),addUnit(S.me,'marine')],b=[addUnit(S.en,'marine')];
+  const res=runBattle({kind:'node',att:S.me,attUnits:a,def:S.en,defUnits:b,node:S.nodes[0]});
+  ok('battle rolled positive powers',res.A>0&&res.D>0);
+  ok('battle removes loser units',S.en.units.filter(u=>u.id===b[0].id).length===(res.attWon?0:1));
+  // 5) same seed => same rolls (reproducibility)
+  newGame({diff:'normal',farms:3,seed:7});const x=[rollSlot(S.me.slots[0]),rollSlot(S.me.slots[0])];
+  newGame({diff:'normal',farms:3,seed:7});const y=[rollSlot(S.me.slots[0]),rollSlot(S.me.slots[0])];
+  ok('seeded RNG reproducible',x[0]===y[0]&&x[1]===y[1]);
+  console.log(out.join('\n'));return out;
+}
+window.__game={get S(){return S},get ui(){return ui},selfTest,newGame,render,dispatch,runBattle,spinSlot,rnd:()=>rnd(),L};
+
+/* ---------- Boot ---------- */
+(function(){
+  const q=new URLSearchParams(location.search);
+  if(q.has('selftest')){selfTest();render();return}
+  if(q.has('auto')){newGame({diff:q.get('diff')||'normal',farms:+(q.get('farms')||3),seed:q.has('seed')?+q.get('seed'):null});return}
+  newGame({diff:'normal',farms:3,seed:q.has('seed')?+q.get('seed'):null});
+  startScreen();
+})();
+</script>
+</body>
+</html>
