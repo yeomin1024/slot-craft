@@ -2,6 +2,31 @@
 
 Separate from the root `CHANGELOG.md` (Slot Craft). Research/educational game prototype — the "science" is a game model.
 
+## v0.2.0 — 2026-12-17
+Starting version: v0.1.2 → v0.2.0 (minor bump: new gameplay structure). Big Bang → … → life is now one chain; each layer's result constrains the next.
+
+| Layer | Function / module | What it does | Carried to next layer |
+|---|---|---|---|
+| 0 Big Bang | `DEFS.bang`, `buildBang` | 3 dials (gravity, dark matter, expansion) → *structure* index; GPU point-burst | structure (locks cluster options), dark-matter stock |
+| 1 Cluster | `DEFS.cluster`, `buildCluster` | dense / filament / void; dense & filament are **locked** if structure too low | star-formation rate, metallicity, radiation |
+| 2 Galaxy | `DEFS.galaxy`, `buildGalaxy` | spiral / elliptical / irregular (16k-point procedural galaxy) | metallicity M, star rate |
+| 3 Nebula | `DEFS.nebula`, `buildNebula` | 4 ingredient slots (H, He, C dust, O, organics) | **stock** of rock/metal/water/ice/gas/organic (rock & metal scale with M), gas mass |
+| 4 Star | `DEFS.star`, `mkStarMesh` | red/orange/yellow/blue; blue giant **locked** unless gas mass ≥ 2.0; blue gives heavy-element stock | life span in epochs (4–12), radiation multiplier |
+| 5 System | `DEFS.system`, `buildSystem` | orbit (habitable-zone relative) + companion (none / gas-giant shield / moon / asteroid belt) | base temperature, base radiation, meteor weight, final stock |
+| 6 Planet | `DEFS.planet`, `computeEnv`, `boardSuggest` | v0.1.x slot/synergy board, now **stock-limited**; star element removed (orbit supplies temperature) | environment |
+| 7 Life | `simulate(opts)` | `opts.epochs` (star life), `opts.meteorW` (companion), `opts.chainQ` | final score = life score × Π layer multipliers |
+
+Other changes
+- `computeChain(sel)` — pure, deterministic chain computation; `invalidateAfter()` clears downstream selections when an upstream layer changes (logged as `[LAYER] lvl=WARN reset_downstream`).
+- Zoom transition (`startTransition`, `frame`): outgoing scene scales up and fades while the next scales in; ~1.3 s.
+- Removed element `star` and synergies `star+water`, `ice+star`, `gas+star`; added `water+gas`, `ice+water`, `gas+gas` (negative). Earth-like result is unchanged (32 ℃ at the habitable zone).
+- Bug found during verification: `refresh()` reset green land / city lights after an evolution run → now keeps the last epoch's visual (`epochVisual`).
+- Logging: stage tags `L0_BANG`…`L6_PLANET` printed on layer entry with the upstream values carried in (`ctx_in`).
+
+**Balance / risk parameters (flagged):** structure thresholds (1.0 dense, 0.7 filament), `minGas` per star (0 / 0.8 / 1.2 / 2.0), star life (1.0 / 1.0 / 0.85 / 0.35 → epochs), per-choice multipliers (e.g. blue giant ×1.8, extreme orbits ×1.25), `GATE_ORGANIC = 8`.
+
+Verification: `?selftest` → 19/19 PASS (chain determinism, L0→L1 lock, L2→L3 rock+metal, L3→L4 star lock, L4→L7 no intelligence in 4 epochs, L5 orbit temperature, stock enforcement, upstream reset, sim invariants); 200 sims ≈ 37 ms. Headless browser walk-through of all 7 layers + evolution: no console/page errors.
+
 ## v0.1.2 — 2026-12-17
 Starting version: v0.1.1 → v0.1.2. Header/meta only: added `<meta name="claude:search">` for artifact publishing (`index.html` `<head>`); no logic change.
 

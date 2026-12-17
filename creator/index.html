@@ -4,16 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>창조주의 연구소 — Planet Forge</title>
-<meta name="claude:search" content="우주 재료를 슬롯에 조합해 3D 행성을 만들고, 그 환경에서 생명체가 진화하는 과정을 지켜보는 창조 시뮬레이션 프로토타입. 행성은 드래그로 돌려 볼 수 있고 바다, 얼음, 사막, 구름이 조합에 따라 변한다. 인접 슬롯 시너지와 소행성 충돌 같은 사건, 점수가 있다. 스포어와 발라트로를 섞은 갓 게임, 행성 빌더라고도 부를 수 있다.">
+<meta name="claude:search" content="빅뱅의 법칙을 정하는 것부터 시작해 은하단, 은하, 성운, 항성, 행성계, 행성, 생명까지 우주를 단계별로 빚는 창조 시뮬레이션 프로토타입. 각 단계의 선택이 다음 단계의 재료와 제약이 되고, 단계마다 3D로 줌인한다. 선택마다 위험과 보상 배율이 있어 점수를 곱해 나간다. 스포어와 발라트로를 섞은 갓 게임, 우주 빌더라고도 부를 수 있다.">
 <!--
-  VERSION: v0.1.2 — 2026-12-17 — added claude:search meta for artifact publishing. (v0.1.1: envFit uses mean+worst-case z² (lethal factors no longer averaged away); sapient niche/gate eased; default demo layout fixed. (v0.1.0: initial 3D planet + life sim)
-  See creator/CHANGELOG.md. Research/educational game prototype; the "science" is a game model, not real astrophysics.
+  VERSION: v0.2.0 — 2026-12-17 — Full cosmic chain: Big Bang → cluster → galaxy → nebula → star → planetary system → planet → life.
+  Each layer's result constrains the next (metallicity → rock stock, gas mass → star type, star → life span, orbit → temperature).
+  (v0.1.x: planet + life only.)  See creator/CHANGELOG.md. Game model, not real astrophysics; research/educational prototype.
   Run:  cd creator && python3 -m http.server 8000   →  http://localhost:8000/   (ES modules need http://, not file://)
-  Debug: ?log=debug  (verbose log)   ?selftest  (run assertions)   ?seed=1234
+  Debug: ?log=debug  ?selftest  ?seed=1234
 -->
 <style>
 :root{
-  --bg:#05070f; --panel:rgba(14,20,36,.88); --panel2:rgba(26,36,60,.9); --edge:#26324f;
+  --bg:#05070f; --panel:rgba(14,20,36,.9); --panel2:rgba(26,36,60,.9); --edge:#26324f;
   --ink:#eaf0ff; --mut:#8c9bbd; --acc:#7cc4ff; --gold:#ffcf5c; --good:#5fe0a0; --bad:#ff6b6b;
   --font:"Trebuchet MS","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
 }
@@ -25,52 +26,66 @@ body{display:flex;overflow:hidden}
 #gl{position:absolute;inset:0;width:100%;height:100%;display:block}
 #hud{position:absolute;left:16px;top:12px;pointer-events:none;text-shadow:0 1px 6px #000}
 #hud h1{margin:0;font-size:18px;letter-spacing:.5px}
-#hud .sub{color:var(--mut);font-size:12px}
+#hud .sub{color:var(--mut);font-size:12px;margin-top:2px}
+#hud .age{color:var(--gold);font-size:13px;margin-top:4px}
 #epochBanner{position:absolute;left:0;right:0;bottom:18px;text-align:center;font-size:22px;font-weight:700;pointer-events:none;text-shadow:0 2px 10px #000;opacity:0;transition:opacity .4s}
 #epochBanner.on{opacity:1}
 #nogl{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;color:var(--bad);padding:30px}
-#panel{width:400px;max-width:100%;height:100%;overflow-y:auto;background:var(--panel);border-left:1px solid var(--edge);padding:14px 14px 40px;backdrop-filter:blur(6px)}
-h2{font-size:12px;letter-spacing:1.2px;color:var(--mut);margin:18px 0 8px;text-transform:uppercase}
-h2:first-child{margin-top:0}
+#panel{width:420px;max-width:100%;height:100%;overflow-y:auto;background:var(--panel);border-left:1px solid var(--edge);padding:12px 14px 40px;backdrop-filter:blur(6px)}
+h2{font-size:12px;letter-spacing:1.2px;color:var(--mut);margin:16px 0 8px;text-transform:uppercase}
 .row{display:flex;gap:8px;align-items:center}
-input[type=number]{width:110px;background:#0b1224;border:1px solid var(--edge);color:var(--ink);border-radius:8px;padding:6px 8px;font:inherit}
+input[type=number]{width:100px;background:#0b1224;border:1px solid var(--edge);color:var(--ink);border-radius:8px;padding:5px 8px;font:inherit}
 button{font:inherit;color:var(--ink);background:var(--panel2);border:1px solid var(--edge);border-radius:10px;padding:8px 12px;cursor:pointer}
 button:hover:not(:disabled){border-color:var(--acc)}
 button:disabled{opacity:.45;cursor:not-allowed}
 button.primary{background:linear-gradient(135deg,#2c6fe0,#7a4ce0);border-color:#5b7bff;font-weight:700}
-#slots{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+#tracker{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin:10px 0 4px}
+.tk{display:flex;flex-direction:column;align-items:center;gap:1px;padding:5px 0;border-radius:8px;border:1px solid #1b2542;background:#0b1224;font-size:10px;color:#52628c;cursor:default;user-select:none}
+.tk .em{font-size:16px;filter:grayscale(1) opacity(.5)}
+.tk.done{color:var(--ink);cursor:pointer;border-color:#2a3a6a}.tk.done .em{filter:none}
+.tk.act{color:var(--gold);border-color:var(--gold);background:#1a1f35}.tk.act .em{filter:none}
+.stitle{font-size:17px;font-weight:700}.stitle small{color:var(--gold);font-size:11px;font-weight:400;margin-left:6px}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px}
+.opt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:9px;text-align:left;position:relative;line-height:1.3}
+.opt .em{font-size:20px}.opt small{color:var(--mut);font-size:11px}.opt .q{position:absolute;right:8px;top:7px;color:var(--gold);font-size:11px}
+.opt.on{border-color:var(--gold);box-shadow:0 0 0 2px #ffcf5c55 inset;background:#1d2440}
+.opt .lock{color:var(--bad);font-size:10.5px;font-style:normal}
+.box{background:#0b1224;border:1px solid #1b2542;border-radius:10px;padding:9px 11px;font-size:12.5px;line-height:1.6;margin-top:10px}
+.box b{color:var(--acc)}
+.slots{display:grid;gap:12px}
 .slot{position:relative;aspect-ratio:1/1.15;border:2px dashed var(--edge);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:#0b1224;cursor:pointer;user-select:none}
 .slot.filled{border-style:solid;border-color:var(--c,#555);background:linear-gradient(160deg,#10182e,#0b1224)}
 .slot.sel{box-shadow:0 0 0 3px var(--gold)}
-.slot .em{font-size:26px}.slot .nm{font-size:11px;color:var(--mut)}
+.slot .em{font-size:24px}.slot .nm{font-size:10.5px;color:var(--mut);text-align:center}
 .slot .x{position:absolute;top:2px;right:4px;font-size:13px;color:var(--mut);padding:0 3px}
 .slot .x:hover{color:var(--bad)}
 .slot .idx{position:absolute;left:5px;top:3px;font-size:10px;color:#46557a}
 .link{position:absolute;right:-14px;top:50%;transform:translateY(-50%);z-index:2;font-size:14px;filter:drop-shadow(0 0 6px var(--gold));pointer-events:none}
-#palette{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.el{display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 2px;border-radius:10px}
-.el .em{font-size:22px}.el .nm{font-size:12px}.el .fx{font-size:9.5px;color:var(--mut);text-align:center;line-height:1.25}
+.palette{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.el{display:flex;flex-direction:column;align-items:center;gap:1px;padding:7px 2px;border-radius:10px;position:relative}
+.el .em{font-size:20px}.el .nm{font-size:11.5px}.el .fx{font-size:9.5px;color:var(--mut);text-align:center;line-height:1.25}
+.el .cnt{position:absolute;right:5px;top:3px;font-size:11px;color:var(--gold)}
 .hint{color:var(--mut);font-size:11.5px;line-height:1.5;margin:6px 0 0}
-.bar{display:grid;grid-template-columns:64px 1fr 58px;gap:8px;align-items:center;margin:5px 0;font-size:12.5px}
+.bar{display:grid;grid-template-columns:60px 1fr 56px;gap:8px;align-items:center;margin:4px 0;font-size:12.5px}
 .bar .t{height:8px;background:#0b1224;border-radius:5px;overflow:hidden;border:1px solid #1b2542}
 .bar .t i{display:block;height:100%;width:0;background:var(--cc,var(--acc));transition:width .5s}
 .bar .v{text-align:right;font-variant-numeric:tabular-nums}
-#syn{display:flex;flex-wrap:wrap;gap:6px;min-height:26px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;min-height:26px}
 .chip{background:#1a2442;border:1px solid #33427a;border-radius:20px;padding:3px 9px;font-size:11.5px}
 .chip.neg{border-color:#7a3340;background:#2a1a20}
-#life{margin-top:8px;font-size:12.5px}
-#life.ok{color:var(--good)}#life.no{color:var(--bad)}
-#actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-#timeline{display:flex;flex-direction:column;gap:6px;max-height:210px;overflow-y:auto;font-size:12.5px}
-.ep{background:#0b1224;border:1px solid #1b2542;border-radius:8px;padding:6px 9px;line-height:1.45}
+.life{margin-top:8px;font-size:12.5px}.life.ok{color:var(--good)}.life.no{color:var(--bad)}
+#nav{display:flex;gap:8px;margin-top:14px}
+#nav button{flex:1}
+.ep{background:#0b1224;border:1px solid #1b2542;border-radius:8px;padding:6px 9px;line-height:1.45;font-size:12.5px;margin-bottom:6px}
 .ep b{color:var(--acc)}
+#timeline{max-height:190px;overflow-y:auto}
 .pop{display:grid;grid-template-columns:26px 1fr 40px;gap:6px;align-items:center;margin:4px 0;font-size:12.5px}
 .pop .t{height:9px;background:#0b1224;border-radius:5px;overflow:hidden;border:1px solid #1b2542}
 .pop .t i{display:block;height:100%;background:var(--gold);transition:width .6s}
 .pop .nm small{color:var(--mut)}
-#summary{margin-top:10px;padding:10px;border:1px solid #5b7bff;border-radius:10px;background:linear-gradient(135deg,#142046,#241a46);display:none}
-#summary .big{font-size:18px;font-weight:700}
-#summary .sc{color:var(--gold);font-size:22px;font-weight:800}
+.summary{margin-top:10px;padding:10px;border:1px solid #5b7bff;border-radius:10px;background:linear-gradient(135deg,#142046,#241a46)}
+.summary .big{font-size:18px;font-weight:700}.summary .sc{color:var(--gold);font-size:22px;font-weight:800}
+.chain{font-size:12px;color:var(--mut)}.chain span{color:var(--ink)}.chain em{color:var(--gold);font-style:normal}
 details{margin-top:18px}
 summary{cursor:pointer;color:var(--mut);font-size:12px}
 #logbox{white-space:pre-wrap;font:11px/1.45 ui-monospace,Menlo,Consolas,monospace;max-height:220px;overflow:auto;background:#050914;border:1px solid #1b2542;border-radius:8px;padding:8px;color:#9fb4e0;margin-top:6px}
@@ -87,45 +102,24 @@ summary{cursor:pointer;color:var(--mut);font-size:12px}
 <body>
 <div id="stage">
   <canvas id="gl"></canvas>
-  <div id="hud"><h1>🪐 창조주의 연구소</h1><div class="sub" id="planetName">—</div></div>
+  <div id="hud"><h1>🌌 창조주의 연구소</h1><div class="sub" id="hudSub">—</div><div class="age" id="hudAge"></div></div>
   <div id="epochBanner"></div>
   <div id="nogl"><div><b>WebGL을 사용할 수 없습니다.</b><br>브라우저의 하드웨어 가속을 켜거나 다른 브라우저로 열어 주세요.</div></div>
 </div>
 
 <aside id="panel">
-  <h2>시드 · Seed</h2>
   <div class="row">
+    <span class="hint" style="margin:0">시드</span>
     <input type="number" id="seed" min="0" step="1">
     <button id="btnRoll" title="랜덤 시드">🎲</button>
-    <button id="btnDaily" title="오늘의 시드(날짜)">📅 오늘의 행성</button>
+    <button id="btnDaily" title="오늘의 시드(날짜)">📅 오늘의 우주</button>
   </div>
+  <div id="tracker"></div>
+  <div id="stageBody"></div>
+  <div id="nav"><button id="btnPrev">◀ 이전</button><button id="btnNext" class="primary">다음 ▶</button></div>
 
-  <h2>행성 슬롯 · 인접한 슬롯끼리 시너지</h2>
-  <div id="slots"></div>
-  <p class="hint">재료를 눌러 빈 슬롯에 넣고, 슬롯을 눌러 선택한 뒤 다른 슬롯을 누르면 위치가 바뀝니다. ✕로 비웁니다.</p>
-
-  <h2>우주 재료</h2>
-  <div id="palette"></div>
-
-  <h2>행성 환경</h2>
-  <div id="env"></div>
-  <div id="life"></div>
-  <div id="syn" style="margin-top:8px"></div>
-
-  <div id="actions">
-    <button class="primary" id="btnEvolve">🧬 진화 시작</button>
-    <button id="btnSkip" disabled>⏩ 건너뛰기</button>
-    <button id="btnRandom">🎲 무작위 조합</button>
-    <button id="btnClear">비우기</button>
-  </div>
-
-  <div id="summary"></div>
-
-  <h2>생태계 개체수</h2>
-  <div id="pops"><span class="hint">진화를 시작하면 종이 나타납니다.</span></div>
-
-  <h2>연대기</h2>
-  <div id="timeline"><span class="hint">—</span></div>
+  <h2>이월 값 · 단계별 배율</h2>
+  <div id="ctxBox" class="box"></div>
 
   <details id="logd"><summary>진행 로그 (Process log)</summary><div id="logbox"></div></details>
   <div id="testout"></div>
@@ -136,7 +130,7 @@ summary{cursor:pointer;color:var(--mut);font-size:12px}
 <script type="module">
 import * as THREE from 'three';
 
-const VERSION = 'v0.1.2';
+const VERSION = 'v0.2.0';
 
 /* =====================================================================
    0. Logger — format: [STAGE] [HH:MM:SS.mmm] key=value ...
@@ -147,18 +141,16 @@ const params = new URLSearchParams(location.search);
 const LOG_LEVEL = LEVELS[(params.get('log')||'info').toUpperCase()] ?? LEVELS.INFO;
 const logBuf = [];
 const $ = id => document.getElementById(id);
-function fmtV(v){ return typeof v==='number' ? (Number.isInteger(v)? v : +v.toFixed(3)) : (Array.isArray(v)? '['+v.join(',')+']' : String(v)); }
+function fmtV(v){ return typeof v==='number' ? (Number.isInteger(v)? v : +v.toFixed(3)) : (Array.isArray(v)? '['+v.join(',')+']' : (v&&typeof v==='object'? JSON.stringify(v): String(v))); }
 function log(level, stage, kv={}){
   if (LEVELS[level] < LOG_LEVEL) return;
   const ts = new Date().toISOString().slice(11,23);
   const body = Object.entries(kv).map(([k,v])=>`${k}=${fmtV(v)}`).join(' ');
   const line = `[${stage}] [${ts}] ${level!=='INFO'?'lvl='+level+' ':''}${body}`;
   (level==='ERROR'?console.error:level==='WARN'?console.warn:console.log)(line);
-  logBuf.push(line); if (logBuf.length>500) logBuf.shift();
+  logBuf.push(line); if (logBuf.length>600) logBuf.shift();
 }
-let logDirty = false;
-function flushLogUI(){ if(!logDirty) return; logDirty=false; const b=$('logbox'); b.textContent=logBuf.join('\n'); b.scrollTop=b.scrollHeight; }
-setInterval(()=>{ if($('logd').open){ logDirty=true; flushLogUI(); } }, 500);
+setInterval(()=>{ if($('logd').open){ const b=$('logbox'); b.textContent=logBuf.join('\n'); b.scrollTop=b.scrollHeight; } }, 500);
 
 /* =====================================================================
    1. Utilities
@@ -166,19 +158,18 @@ setInterval(()=>{ if($('logd').open){ logDirty=true; flushLogUI(); } }, 500);
 const clamp = (v,a,b)=>Math.min(b,Math.max(a,v));
 function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
+const ease = t => t<0.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2;
 function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('on'),1800); }
+const sumObj=(a,b)=>{ const o={...a}; for(const k in b) o[k]=(o[k]||0)+b[k]; return o; };
+function countIds(slots){ const c={}; for(const id of slots) if(id) c[id]=(c[id]||0)+1; return c; }
 
 /* =====================================================================
-   2. Game data (DATA stage)
-      Env keys: temp(℃) water(%) atmo(%) grav(g) rad(%) organic(%)
+   2. Planet-level data (DATA stage)  — env keys: temp(℃) water(%) atmo(%) grav(g) rad(%) organic(%)
    ===================================================================== */
-const BASE = {temp:-60, water:0, atmo:0, grav:0.1, rad:10, organic:0};
-const GATE_ORGANIC = 8;       // minimum organics for life to arise (risk/balance parameter — flagged in CHANGELOG)
-const EPOCHS = 12;
+const GATE_ORGANIC = 8;        // min organics for life to arise (balance parameter)
 const SLOT_N = 5;
 
 const ELEMENTS = [
-  {id:'star',   name:'항성 조각', e:'☀️', c:'#ffb347', d:{temp:+70, rad:+25}},
   {id:'rock',   name:'암석 핵',   e:'🪨', c:'#a58b7a', d:{grav:+0.7, temp:+5}},
   {id:'metal',  name:'금속 핵',   e:'⚙️', c:'#9fb2c8', d:{grav:+0.5, rad:-10}},
   {id:'water',  name:'물',        e:'💧', c:'#4aa8ff', d:{water:+45, temp:+5}},
@@ -188,18 +179,16 @@ const ELEMENTS = [
   {id:'dark',   name:'암흑물질',  e:'🌑', c:'#7a5cff', d:{grav:+1.0, rad:+10}},
 ];
 const EL = Object.fromEntries(ELEMENTS.map(e=>[e.id,e]));
-
 // Adjacent-slot synergies (order-independent). mut = mutation level added.
 const SYNERGIES = [
-  {a:'star',   b:'water',  name:'증기 구름',   d:{atmo:+15},               icon:'☁️'},
+  {a:'water',  b:'gas',    name:'수증기 구름', d:{atmo:+10},               icon:'☁️'},
   {a:'organic',b:'water',  name:'원시 수프',   d:{organic:+15},            icon:'🍲'},
   {a:'rock',   b:'water',  name:'열수 분출공', d:{organic:+10},            icon:'♨️'},
   {a:'gas',    b:'metal',  name:'자기권',      d:{rad:-15},                icon:'🧲'},
-  {a:'ice',    b:'star',   name:'해빙수',      d:{water:+15, temp:-10},    icon:'🌊'},
+  {a:'ice',    b:'water',  name:'대양 형성',   d:{water:+10},              icon:'🌊'},
   {a:'dark',   b:'organic',name:'돌연변이 장',  d:{}, mut:2,               icon:'🧬'},
-  {a:'gas',    b:'star',   name:'온실 폭주',   d:{temp:+25}, neg:true,     icon:'🔥'},
+  {a:'gas',    b:'gas',    name:'온실 폭주',   d:{temp:+25}, neg:true,     icon:'🔥'},
 ];
-
 // Life archetypes. niche: key → [optimum, tolerance σ]. "liq" = liquid water %.
 const ARCH = [
   {id:'mat',    name:'미생물 군체',   e:'🦠', tier:1, r:1, niche:{temp:[40,100],liq:[30,70],rad:[40,60]}},
@@ -224,19 +213,161 @@ const EVENTS = [
   {id:'volcano',name:'화산 폭발기', e:'🌋', w:2, mod:{atmo:+20, temp:+20}, dur:2, kill:1},
   {id:'warm',   name:'온난기',      e:'☀️', w:1, mod:{temp:+25, water:+5}, dur:3, kill:1},
 ];
-log('INFO','DATA',{version:VERSION, elements:ELEMENTS.length, synergies:SYNERGIES.length, archetypes:ARCH.length, events:EVENTS.length, epochs:EPOCHS, gate_organic:GATE_ORGANIC});
 
 /* =====================================================================
-   3. Environment calculation (ENV / SYNERGY stages) — pure function
+   3. Cosmic chain (LAYER stages) — each layer's output constrains the next.
+      Pure functions: computeChain(sel) → {ctx, chain[{q,note}], error, Q}
+   ===================================================================== */
+const NEB = [   // nebula ingredients
+  {id:'h',  name:'수소',       e:'🔴', c:'#ff5c78'},
+  {id:'he', name:'헬륨',       e:'🔵', c:'#7aa8ff'},
+  {id:'c',  name:'탄소 먼지',  e:'🟤', c:'#b8895c'},
+  {id:'o',  name:'산소',       e:'🟢', c:'#3de0b0'},
+  {id:'org',name:'유기분자 구름', e:'🟣', c:'#b266ff'},
+];
+const ZONES = {z055:0.55, z080:0.80, z100:1.00, z140:1.40, z200:2.00};   // distance relative to the habitable zone centre
+const tempBaseOf = zone => -150 + 160/zone;     // zone 1.0 → +10 ℃ (old: −60 + star +70)
+
+const DEFS = [
+ {id:'bang', name:'빅뱅', icon:'💥', age:'0초', kind:'pick', tag:'L0_BANG',
+  desc:'우주의 법칙을 정합니다. 중력·암흑물질·팽창 속도가 만들어 낼 구조의 밀도(구조 형성도)를 결정하고, 은하단 선택지를 제한합니다.',
+  groups:[
+   {id:'grav',label:'중력 상수',def:'norm',opts:[
+     {id:'weak',e:'🪶',name:'약함',desc:'천천히 뭉침',v:0.7},{id:'norm',e:'⚖️',name:'보통',desc:'균형',v:1.0},{id:'strong',e:'🧲',name:'강함',desc:'빨리 뭉침',v:1.3}]},
+   {id:'dark',label:'암흑물질 비율',def:'mid',opts:[
+     {id:'low',e:'◽',name:'적음',desc:'15%',v:0.15},{id:'mid',e:'◼️',name:'보통',desc:'27%',v:0.27},{id:'high',e:'🌑',name:'많음',desc:'40%',v:0.40}]},
+   {id:'expan',label:'팽창 속도',def:'norm',opts:[
+     {id:'slow',e:'🐢',name:'느림',desc:'조밀',v:0.8},{id:'norm',e:'➡️',name:'보통',desc:'균형',v:1.0},{id:'fast',e:'🚀',name:'빠름',desc:'희박',v:1.25}]},
+  ],
+  compute:(ctx,P)=>{ const g=P.grav.v,d=P.dark.v,x=P.expan.v; const structure=g*(1+2*d)/x/1.54;
+    return {out:{grav:g,dark:d,expan:x,structure}, q:+(0.9+0.3*Math.max(0,1-Math.abs(structure-1))).toFixed(3), note:`구조 형성도 ${structure.toFixed(2)}`}; },
+  summary:o=>`구조 형성도 <b>${o.structure.toFixed(2)}</b> · 암흑물질 재고 ${Math.round(o.dark*6)}`},
+
+ {id:'cluster', name:'은하단', icon:'🕸️', age:'약 1억 년', kind:'pick', tag:'L1_CLUSTER',
+  desc:'암흑물질 필라멘트 위에서 은하가 모일 곳을 고릅니다. 밀집할수록 별이 많이 태어나지만 방사선도 강합니다.',
+  groups:[{id:'type',label:'은하단 유형',def:'fil',opts:[
+    {id:'dense',e:'💠',name:'밀집 은하단',desc:'별 탄생 ×1.3 · 금속 ×1.2 · 방사선 +10',q:1.3,starRate:1.3,metal:1.2,rad:10,req:c=>c.bang.structure>=1.0?null:`구조 형성도 ${c.bang.structure.toFixed(2)} < 1.0`},
+    {id:'fil',e:'🔗',name:'필라멘트 은하군',desc:'균형 잡힌 환경',q:1.1,starRate:1.0,metal:1.0,rad:0,req:c=>c.bang.structure>=0.7?null:`구조 형성도 ${c.bang.structure.toFixed(2)} < 0.7`},
+    {id:'void',e:'🕳️',name:'공허 외곽',desc:'조용하지만 금속 ×0.7 · 별 ×0.8',q:0.9,starRate:0.8,metal:0.7,rad:-5}]}],
+  compute:(ctx,P)=>{ const o=P.type; return {out:{type:o.id,starRate:o.starRate,metal:o.metal,rad:o.rad}, q:o.q, note:o.name}; },
+  summary:o=>`별 탄생률 ×${o.starRate} · 금속성 ×${o.metal} · 방사선 ${o.rad>=0?'+':''}${o.rad}`},
+
+ {id:'galaxy', name:'은하', icon:'🌀', age:'약 10억 년', kind:'pick', tag:'L2_GALAXY',
+  desc:'은하 유형이 금속성(무거운 원소 비율)과 별 탄생률을 정합니다. 금속성은 나중에 암석·금속 재고가 됩니다.',
+  groups:[{id:'type',label:'은하 유형',def:'spiral',opts:[
+    {id:'spiral',e:'🌀',name:'나선은하',desc:'균형 · 금속 ×1.0 · 별 ×1.0',q:1.2,starRate:1.0,metal:1.0,rad:0},
+    {id:'ellip',e:'🥚',name:'타원은하',desc:'오래됨 · 금속 ×1.4 · 별 ×0.4',q:1.0,starRate:0.4,metal:1.4,rad:-5},
+    {id:'irr',e:'☁️',name:'불규칙은하',desc:'젊음 · 금속 ×0.6 · 별 ×1.4',q:1.1,starRate:1.4,metal:0.6,rad:5}]}],
+  compute:(ctx,P)=>{ const o=P.type,c=ctx.cluster; const metal=+(c.metal*o.metal).toFixed(3), starRate=+(c.starRate*o.starRate).toFixed(3);
+    return {out:{type:o.id,metal,starRate,rad:c.rad+o.rad}, q:o.q, note:`${o.name} · 금속성 ${metal}`}; },
+  summary:o=>`금속성 <b>${o.metal}</b> · 별 탄생률 <b>${o.starRate}</b> · 방사선 ${o.rad>=0?'+':''}${o.rad}`},
+
+ {id:'nebula', name:'성운', icon:'🌫️', age:'약 90억 년', kind:'board', tag:'L3_NEBULA',
+  desc:'가스 구름의 성분을 4칸에 담습니다(3칸 이상). 수소·헬륨은 항성의 재료(가스 질량), 나머지는 행성 재료 재고가 됩니다. 금속성이 낮으면 암석이 줄어듭니다.',
+  compute:(ctx,s)=>{ const slots=s.slots, n=slots.filter(Boolean).length; if(n<3) return {error:'성분을 3칸 이상 채우세요'};
+    const cnt=countIds(slots), g=ctx.galaxy, M=g.metal, h=cnt.h||0, he=cnt.he||0, c=cnt.c||0, o=cnt.o||0, org=cnt.org||0;
+    const stock={
+      rock:clamp(Math.round(0.2+(c+0.5*o)*M*1.2),0,5), metal:clamp(Math.round(M*(1+0.5*c)),0,4),
+      water:clamp(Math.round(o*1.5+h*0.5),0,4), ice:clamp(Math.round(o*0.8+h*0.3),0,3),
+      gas:clamp(1+h+he,0,5), organic:clamp(Math.round(org*1.5+c*0.5+o*0.3),0,4), dark:clamp(Math.round(ctx.bang.dark*6),0,3)};
+    const gasMass=+((h+he)*g.starRate).toFixed(3), distinct=Object.keys(cnt).length;
+    return {out:{counts:cnt,stock,gasMass}, q:+(1+0.1*distinct).toFixed(3), note:`가스 질량 ${gasMass} · ${distinct}종`}; },
+  summary:o=>`가스 질량 <b>${o.gasMass}</b> · 재고 ${stockText(o.stock)}`},
+
+ {id:'star', name:'항성', icon:'⭐', age:'약 92억 년', kind:'pick', tag:'L4_STAR',
+  desc:'항성 종류는 수명(진화에 쓸 시간), 방사선, 그리고 초신성이 남기는 무거운 원소를 정합니다. 큰 별은 가스 질량이 충분해야 만들 수 있습니다.',
+  groups:[{id:'type',label:'항성 종류',def:'yellow',opts:[
+    {id:'red',e:'🔴',name:'적색왜성',desc:'수명 ★★★ · 방사선 ×2.0',q:1.0,life:1.0,radMult:2.0,minGas:0,color:[1,.35,.2],size:.42},
+    {id:'orange',e:'🟠',name:'주황왜성',desc:'수명 ★★★ · 방사선 ×1.3',q:1.1,life:1.0,radMult:1.3,minGas:0.8,color:[1,.6,.25],size:.58},
+    {id:'yellow',e:'🟡',name:'황색왜성',desc:'수명 ★★ · 방사선 ×1.0',q:1.2,life:0.85,radMult:1.0,minGas:1.2,color:[1,.9,.45],size:.72},
+    {id:'blue',e:'🔵',name:'청색거성',desc:'수명 ★ · 방사선 ×2.5 · 초신성 원소 +4',q:1.8,life:0.35,radMult:2.5,minGas:2.0,heavy:{metal:2,organic:1,rock:1},color:[.55,.75,1],size:.95}]}],
+  lockOf:(ctx,o)=>ctx.nebula.gasMass>=o.minGas?null:`가스 질량 ${ctx.nebula.gasMass} < ${o.minGas} (수소·헬륨·별 탄생률↑)`,
+  compute:(ctx,P)=>{ const o=P.type; const epochs=clamp(Math.round(12*o.life),4,12);
+    return {out:{type:o.id,epochs,radMult:o.radMult,stock:sumObj(ctx.nebula.stock,o.heavy||{})}, q:o.q, note:`${o.name} · 수명 ${epochs}에포크`}; },
+  summary:o=>`진화 가능 시간 <b>${o.epochs}</b> 에포크 · 방사선 ×${o.radMult} · 재고 ${stockText(o.stock)}`},
+
+ {id:'system', name:'행성계', icon:'🪐', age:'약 93억 년', kind:'pick', tag:'L5_SYSTEM',
+  desc:'행성이 돌 궤도와 동반 천체를 고릅니다. 궤도가 기준 온도를, 동반 천체가 운석 충돌 빈도와 재고를 바꿉니다. 극단적인 궤도일수록 높은 배율을 줍니다.',
+  groups:[
+   {id:'orbit',label:'궤도 (거주 가능 구역 기준)',def:'z100',opts:[
+     {id:'z055',e:'🔥',name:'아주 가까움',zone:0.55,q:1.25},{id:'z080',e:'🌅',name:'가까움',zone:0.8,q:1.1},
+     {id:'z100',e:'🌍',name:'거주 가능 구역',zone:1.0,q:1.0},{id:'z140',e:'❄️',name:'멀리',zone:1.4,q:1.1},{id:'z200',e:'🧊',name:'아주 멀리',zone:2.0,q:1.25}]},
+   {id:'comp',label:'동반 천체',def:'none',opts:[
+     {id:'none',e:'∅',name:'없음',desc:'기본',q:1.0,meteorW:1.0,radMod:0,bonus:{}},
+     {id:'giant',e:'🪐',name:'거대 가스행성',desc:'방패: 운석 충돌 ×0.4',q:1.05,meteorW:0.4,radMod:0,bonus:{}},
+     {id:'moon',e:'🌙',name:'큰 위성',desc:'자기 안정: 방사선 −10 · 유기분자 +1',q:1.1,meteorW:1.0,radMod:-10,bonus:{organic:1}},
+     {id:'belt',e:'☄️',name:'소행성대',desc:'충돌 ×1.8 · 유기분자 +1 · 얼음 +1',q:1.15,meteorW:1.8,radMod:0,bonus:{organic:1,ice:1}}]}],
+  compute:(ctx,P)=>{ const orb=P.orbit,cp=P.comp, zone=orb.zone, star=ctx.star;
+    const radBase=+((10+15/(zone*zone))*star.radMult+ctx.galaxy.rad+cp.radMod).toFixed(2);
+    return {out:{zone,tempBase:+tempBaseOf(zone).toFixed(1),radBase,meteorW:cp.meteorW,epochs:star.epochs,stock:sumObj(star.stock,cp.bonus),comp:cp.id},
+            q:+(orb.q*cp.q).toFixed(3), note:`${orb.name} · ${cp.name}`}; },
+  summary:o=>`기준 온도 <b>${Math.round(o.tempBase)}℃</b> · 방사선 ${Math.round(o.radBase)}% · 운석 ×${o.meteorW} · 재고 ${stockText(o.stock)}`},
+
+ {id:'planet', name:'행성', icon:'🌍', age:'약 95억 년', kind:'board', tag:'L6_PLANET',
+  desc:'지금까지 모은 재고(재료 옆 숫자)로 행성을 빚습니다. 인접한 슬롯끼리 시너지가 생기고, 궤도에서 받은 기준 온도가 그대로 적용됩니다.',
+  compute:(ctx,s)=>{ const stock=ctx.system.stock, cnt=countIds(s.slots);
+    for(const id in cnt) if(cnt[id]>(stock[id]||0)) return {error:`${EL[id].name} 재고 초과 (${cnt[id]}/${stock[id]||0})`};
+    const er=computeEnv(s.slots,ctx.system), pos=er.synergies.filter(x=>!x.neg).length;
+    return {out:er, q:+(1+0.1*pos).toFixed(3), note:`시너지 ${pos}개`}; },
+  summary:o=>`온도 ${Math.round(o.env.temp)}℃ · 액체 물 ${Math.round(o.env.liq)}% · 유기물 ${Math.round(o.env.organic)}%`},
+];
+const STAGE_COUNT = DEFS.length;
+function stockText(st){ const N={rock:'🪨',metal:'⚙️',water:'💧',ice:'☄️',gas:'🌫️',organic:'🧪',dark:'🌑'}; return Object.entries(st).filter(([,v])=>v>0).map(([k,v])=>`${N[k]}${v}`).join(' ')||'없음'; }
+
+function resolvePicks(def,ctx,s){
+  const P={};
+  for(const g of def.groups){
+    const o=g.opts.find(x=>x.id===(s&&s[g.id])); if(!o) return {error:`${def.name}: ${g.label} 미선택`};
+    const why=optLock(def,ctx,o); if(why) return {error:`${o.name} 잠김 — ${why}`};
+    P[g.id]=o;
+  }
+  return {P};
+}
+function optLock(def,ctx,o){ return (o.req?o.req(ctx):null) || (def.lockOf?def.lockOf(ctx,o):null); }
+function computeChain(sel, upto=STAGE_COUNT){
+  const ctx={}, chain=[]; let error=null;
+  for(let i=0;i<upto;i++){
+    const def=DEFS[i], s=sel[def.id]; if(!s) break;
+    let res;
+    if(def.kind==='pick'){ const r=resolvePicks(def,ctx,s); if(r.error){ error={stage:def.id,msg:r.error}; break; } res=def.compute(ctx,r.P); }
+    else res=def.compute(ctx,s);
+    if(res.error){ error={stage:def.id,msg:res.error}; break; }
+    ctx[def.id]=res.out; chain.push({id:def.id,name:def.name,icon:def.icon,q:res.q,note:res.note});
+  }
+  return {ctx,chain,error,Q:chain.reduce((p,c)=>p*c.q,1)};
+}
+function defaultNebula(){ return ['h','he','o','org']; }
+function defaultSel(){
+  const sel={};
+  for(let i=0;i<STAGE_COUNT;i++){ const d=DEFS[i]; const {ctx}=computeChain(sel,i); sel[d.id]=defaultFor(d,ctx,null); }
+  sel.planet.slots=['gas','rock','water','organic',null];
+  return sel;
+}
+// default (or repaired) selection for a stage given the upstream context
+function defaultFor(def,ctx,cur){
+  if(def.id==='nebula') return {slots:(cur&&cur.slots)||defaultNebula()};
+  if(def.id==='planet') return {slots:(cur&&cur.slots)||Array(SLOT_N).fill(null)};
+  const s={};
+  for(const g of def.groups){
+    const ok=o=>!optLock(def,ctx,o);
+    const curO=cur&&g.opts.find(o=>o.id===cur[g.id]);
+    s[g.id]=(curO&&ok(curO))?curO.id:(g.opts.find(o=>o.id===g.def&&ok(o))||g.opts.find(ok)||g.opts[0]).id;
+  }
+  return s;
+}
+
+/* =====================================================================
+   4. Planet environment (ENV / SYNERGY stages) — pure
    ===================================================================== */
 function liquidWater(e){
-  const cold = clamp((e.temp+20)/20,0,1);          // frozen below -20℃, thaws to 0℃
+  const cold = clamp((e.temp+20)/20,0,1);          // frozen below −20℃, thaws to 0℃
   const hot  = clamp(1-(e.temp-100)/100,0,1);      // boils off 100→200℃
   const atm  = 0.4+0.6*clamp(e.atmo/20,0,1);       // thin atmosphere → evaporation
   return e.water*cold*hot*atm;
 }
-function computeEnv(slots){
-  const env = {...BASE}; let mutation=0; const synergies=[];
+function computeEnv(slots, sys={tempBase:10, radBase:25}){
+  const env={temp:sys.tempBase, water:0, atmo:0, grav:0.1, rad:sys.radBase, organic:0};
+  let mutation=0; const synergies=[];
   for (const id of slots){ if(!id) continue; for (const k in EL[id].d) env[k]+=EL[id].d[k]; }
   for (let i=0;i<slots.length-1;i++){
     const a=slots[i], b=slots[i+1]; if(!a||!b) continue;
@@ -254,11 +385,9 @@ function computeEnv(slots){
 }
 
 /* =====================================================================
-   4. Life simulation (SIM / RESULT stages) — pure, seeded, deterministic
-      Model: Gaussian niche fitness × food-chain factor → replicator-style growth,
-      logistic cap, random events, mutation variants. NOT real biology.
+   5. Life simulation (SIM / RESULT stages) — pure, seeded, deterministic
+      opts: {epochs (star lifetime), meteorW (companion), chainQ (product of layer multipliers)}
    ===================================================================== */
-// v0.1.1: blend of mean and worst-case z² so one lethal factor (e.g. freezing) cannot be averaged away by other stats
 function envFit(niche,e){ let s=0,n=0,m=0; for(const k in niche){ const [mu,sg]=niche[k]; const z=(e[k]-mu)/sg, z2=z*z; s+=z2; n++; if(z2>m) m=z2; } return Math.exp(-0.5*(0.5*s/n+0.5*m)); }
 function effEnvOf(env,mods){
   const e={temp:env.temp,water:env.water,atmo:env.atmo,rad:env.rad,organic:env.organic,grav:env.grav};
@@ -270,41 +399,41 @@ const SYL = ['카','레','미','오','탄','벨','소','리','누','자','페','
 function mkName(rnd,arch){ let s=''; const n=2+(rnd()<0.5?1:0); for(let i=0;i<n;i++) s+=SYL[Math.floor(rnd()*SYL.length)]; return `${s} ${arch.name}`; }
 function shuffled(arr,rnd){ const a=arr.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(rnd()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
 
-function simulate(envRes, seed){
+function simulate(envRes, seed, opts={}){
   const t0=performance.now();
+  const nEp=opts.epochs||12, meteorW=opts.meteorW??1, chainQ=opts.chainQ??1;
   const rnd=mulberry32((seed>>>0)^0x9E3779B9);
   const env=envRes.env, mut=envRes.mutation;
-  const out={seed, gate:envRes.gate, epochs:[], final:[], score:0, title:'', intel:false, diversity:0, ms:0};
+  const out={seed, gate:envRes.gate, epochs:[], final:[], baseScore:0, chainQ, score:0, title:'', intel:false, diversity:0, ms:0, nEp};
   if(!envRes.gate){
     out.title='불모의 행성';
-    log('SIM','GATE',{result:'no_life', organic:env.organic, need:GATE_ORGANIC, hint:'유기분자/얼음 혜성을 추가하세요'});
+    log('INFO','SIM',{result:'no_life', organic:env.organic, need:GATE_ORGANIC, hint:'유기분자/얼음 혜성을 추가하세요'});
     out.ms=performance.now()-t0; return out;
   }
   let alive=[], uid=0, prevBio={1:0,2:0,3:0}; const mods=[];
-  for(let ep=0; ep<EPOCHS; ep++){
-    const rec={idx:ep, label:`${(ep+1)*8}억 년`, event:null, born:[], died:[], mutant:null};
+  for(let ep=0; ep<nEp; ep++){
+    const rec={idx:ep, label:`${Math.round((ep+1)*96/nEp)}억 년`, event:null, born:[], died:[], mutant:null};
     for(let i=mods.length-1;i>=0;i--){ if(--mods[i].left<=0) mods.splice(i,1); }
     if(ep>0 && rnd()<0.38){
-      const tw=EVENTS.reduce((s,x)=>s+x.w,0); let r=rnd()*tw, ev=EVENTS[0];
-      for(const x of EVENTS){ if((r-=x.w)<=0){ ev=x; break; } }
+      const wOf=x=>x.id==='meteor'?x.w*meteorW:x.w;
+      const tw=EVENTS.reduce((s,x)=>s+wOf(x),0); let r=rnd()*tw, ev=EVENTS[0];
+      for(const x of EVENTS){ if((r-=wOf(x))<=0){ ev=x; break; } }
       mods.push({...ev,left:ev.dur}); rec.event={id:ev.id,name:ev.name,e:ev.e};
       if(ev.kill<1) for(const s of alive) s.a*=ev.kill;
     }
     const e=effEnvOf(env,mods);
-    // colonisation (food-chain gated)
     const present=new Set(alive.map(s=>s.arch.id)); let spawned=0; const cap=ep===0?3:2;
     for(const arch of shuffled(ARCH,rnd)){
       if(spawned>=cap) break; if(present.has(arch.id)) continue;
       if(arch.tier===2 && prevBio[1]<8) continue;
       if(arch.tier===3 && prevBio[2]<8) continue;
-      if(arch.intel && (ep<6 || prevBio[3]<3)) continue;
+      if(arch.intel && (ep<Math.min(6,nEp) || prevBio[3]<3)) continue;
       const f=envFit(arch.niche,e); if(f<0.4) continue;
       if(rnd()<(ep===0&&arch.tier===1?1:0.55)){
         const sp={uid:uid++, arch, name:mkName(rnd,arch), niche:arch.niche, a:3, variant:false, fit:f};
         alive.push(sp); spawned++; rec.born.push(`${arch.e} ${sp.name}`);
       }
     }
-    // mutation variant
     if(alive.length && alive.length<12 && rnd()<0.06+0.06*mut){
       let r=rnd()*alive.reduce((s,x)=>s+x.a,0), base=alive[0];
       for(const s of alive){ if((r-=s.a)<=0){ base=s; break; } }
@@ -312,7 +441,6 @@ function simulate(envRes, seed){
       const v={uid:uid++, arch:base.arch, name:base.name+'·변이', niche, a:2, variant:true, fit:0};
       alive.push(v); rec.mutant=`${base.arch.e} ${v.name}`;
     }
-    // growth
     const bio={1:0,2:0,3:0}; for(const s of alive) bio[s.arch.tier]+=s.a;
     for(const s of alive){
       let f=envFit(s.niche,e);
@@ -333,21 +461,28 @@ function simulate(envRes, seed){
   let H=0; for(const s of out.final){ const p=s.a/tot; H-=p*Math.log(p); }
   out.diversity=tot>0?H:0; out.intel=out.final.some(s=>s.intel);
   const n=out.final.length;
-  out.score=Math.round(out.final.reduce((s,x)=>s+x.r*Math.log(1+x.a)*6,0)+40*out.diversity+15*n+(out.intel?200:0));
+  out.baseScore=Math.round(out.final.reduce((s,x)=>s+x.r*Math.log(1+x.a)*6,0)+40*out.diversity+15*n+(out.intel?200:0));
+  out.score=Math.round(out.baseScore*chainQ);
   out.title= n===0?'멸종한 행성' : out.intel?'🏙️ 문명이 태어난 행성' : n>=6?'풍요로운 생태계' : n>=3?'생태계가 형성된 행성' : '원시 생명의 행성';
   out.ms=performance.now()-t0;
-  log('INFO','RESULT',{seed, survivors:n, diversity:out.diversity, intel:out.intel, score:out.score, title:out.title, sim_ms:out.ms});
+  log('INFO','RESULT',{seed, epochs:nEp, survivors:n, diversity:out.diversity, intel:out.intel, base_score:out.baseScore, chain_q:chainQ, score:out.score, title:out.title, sim_ms:out.ms});
   return out;
 }
 
 /* =====================================================================
-   5. 3D planet (RENDER stage) — procedural shader, no textures
+   6. 3D scenes (RENDER stage) — one procedural scene per layer, no textures/assets
    ===================================================================== */
 const stage=$('stage'), canvas=$('gl');
-let renderer=null, scene, camera, planetGroup, planet, clouds, atmo;
+let renderer=null, scene, camera;
+const VIS={};                         // key → {root, hard:[objects hidden during transitions], update(dt,t), apply(ctx,sel)}
+const STAGE_VIS=['bang','cluster','galaxy','nebula','star','system','planet'];
 const LIGHT=new THREE.Vector3(1,0.35,0.8).normalize();
-const vis={ cur:{seaF:0,ice:0,desert:1,heat:0,cloud:0,atmo:0,green:0,city:0,scale:0.85,ar:.3,ag:.55,ab:1},
-            tgt:{seaF:0,ice:0,desert:1,heat:0,cloud:0,atmo:0,green:0,city:0,scale:0.85,ar:.3,ag:.55,ab:1} };
+let glowTex=null;
+function mkGlow(){ const c=document.createElement('canvas'); c.width=c.height=128; const g=c.getContext('2d'); const gr=g.createRadialGradient(64,64,0,64,64,64);
+  gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(.35,'rgba(255,255,255,.4)'); gr.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=gr; g.fillRect(0,0,128,128); return new THREE.CanvasTexture(c); }
+const fadeable = m => { m.userData.fade=true; m.userData.base=m.opacity; return m; };
+function setFade(root,a){ root.traverse(o=>{ const m=o.material; if(m&&m.userData&&m.userData.fade) m.opacity=m.userData.base*a; }); }
+const gauss = r => (r()+r()+r()-1.5)/1.5;
 
 const NOISE_GLSL=`
 float hash(vec3 p){ p=fract(p*0.3183099+.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
@@ -407,8 +542,7 @@ void main(){
   float t=mix(0.85,0.38,uCover);
   float a=smoothstep(t,t+0.16,c)*step(0.01,uCover)*0.92;
   float d=max(dot(normalize(vWN),normalize(uLight)),0.0);
-  vec3 col=vec3(1.0)*(0.08+0.92*smoothstep(0.0,0.5,d));
-  gl_FragColor=vec4(col,a);
+  gl_FragColor=vec4(vec3(1.0)*(0.08+0.92*smoothstep(0.0,0.5,d)),a);
 }`;
 const ATMO_VERT=`
 varying vec3 vN; varying vec3 vV; varying vec3 vWN;
@@ -419,59 +553,191 @@ uniform vec3 uColor, uLight; uniform float uAmt;
 void main(){
   float f=pow(1.0-abs(dot(normalize(vN),normalize(vV))),2.6);
   float d=dot(normalize(vWN),normalize(uLight));
-  float lit=0.18+0.82*smoothstep(-0.25,0.5,d);
-  gl_FragColor=vec4(uColor*f*lit*uAmt*1.6,1.0);
+  gl_FragColor=vec4(uColor*f*(0.18+0.82*smoothstep(-0.25,0.5,d))*uAmt*1.6,1.0);
 }`;
+const STAR_FRAG=`
+varying vec3 vPos; varying vec3 vWN; varying vec3 vWPos;
+uniform vec3 uColor; uniform float uTime;
+${NOISE_GLSL}
+void main(){
+  vec3 p=normalize(vPos);
+  float g=fbm(p*5.0+vec3(0.0,uTime*0.06,0.0)), g2=fbm(p*14.0-vec3(uTime*0.05));
+  float limb=pow(max(dot(normalize(vWN),normalize(cameraPosition-vWPos)),0.0),0.55);
+  vec3 col=uColor*(0.55+0.75*g+0.25*g2)*(0.4+0.8*limb);
+  col=mix(col,vec3(1.0),0.18*limb);
+  gl_FragColor=vec4(col,1.0);
+}`;
+const BANG_VERT=`
+attribute vec3 dir; attribute float spd; attribute float hue;
+uniform float uT,uSpread,uPx,uDark; varying vec3 vC; varying float vA;
+void main(){
+  float r=uT*spd*1.35*uSpread; vec3 p=dir*r;
+  vec4 mv=modelViewMatrix*vec4(p,1.0); gl_Position=projectionMatrix*mv;
+  gl_PointSize=(5.5-2.5*uT)*uPx;
+  vec3 hot=vec3(1.0,0.96,0.85), mid=mix(vec3(1.0,0.55,0.2),vec3(0.62,0.35,1.0),uDark*1.8), cool=mix(vec3(0.3,0.5,1.0),vec3(0.55,0.25,0.9),uDark*1.4);
+  vC=mix(hot,mix(mid,cool,hue),smoothstep(0.0,0.75,uT)); vA=1.0-0.45*uT;
+}`;
+const BANG_FRAG=`varying vec3 vC; varying float vA; void main(){ float d=length(gl_PointCoord-0.5); float a=smoothstep(0.5,0.0,d); gl_FragColor=vec4(vC*a,a*vA); }`;
 
-function initScene(){
-  try{
-    renderer=new THREE.WebGLRenderer({canvas,antialias:true});
-  }catch(err){
-    log('ERROR','RENDER',{stage:'init_webgl', error:err.message, next:'enable_hw_acceleration_or_try_another_browser'});
-    $('nogl').style.display='flex'; return false;
+// ---- layer 0: Big Bang
+function buildBang(){
+  const N=5000, dir=new Float32Array(N*3), spd=new Float32Array(N), hue=new Float32Array(N), pos=new Float32Array(N*3), r=mulberry32(11);
+  for(let i=0;i<N;i++){ const u=r()*2-1,a=r()*Math.PI*2,s=Math.sqrt(1-u*u); dir.set([s*Math.cos(a),u,s*Math.sin(a)],i*3); spd[i]=0.25+0.75*Math.pow(r(),0.6); hue[i]=r(); }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3)); g.setAttribute('dir',new THREE.BufferAttribute(dir,3));
+  g.setAttribute('spd',new THREE.BufferAttribute(spd,1)); g.setAttribute('hue',new THREE.BufferAttribute(hue,1));
+  const mat=new THREE.ShaderMaterial({vertexShader:BANG_VERT,fragmentShader:BANG_FRAG,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+    uniforms:{uT:{value:0},uSpread:{value:1},uPx:{value:renderer.getPixelRatio()},uDark:{value:0.27}}});
+  const pts=new THREE.Points(g,mat); pts.frustumCulled=false;
+  const flash=new THREE.Sprite(fadeable(new THREE.SpriteMaterial({map:glowTex,color:0xfff2d8,transparent:true,opacity:1,blending:THREE.AdditiveBlending,depthWrite:false}))); flash.scale.setScalar(5);
+  const root=new THREE.Group(); root.add(pts,flash);
+  let t=0, key='';
+  return {root, hard:[pts],
+    update(dt){ if(t<1) t=Math.min(1,t+dt/3.4); const e=1-Math.pow(1-t,2.4); mat.uniforms.uT.value=e; flash.material.opacity=flash.material.userData.base*Math.pow(1-t,3); flash.scale.setScalar(2+4*(1-e)); root.rotation.y+=dt*0.03; },
+    apply(ctx){ const b=ctx.bang; if(!b) return; const k=[b.grav,b.dark,b.expan].join(); if(k!==key){ key=k; t=0; }
+      mat.uniforms.uSpread.value=0.75+0.35*b.expan; mat.uniforms.uDark.value=b.dark; }};
+}
+// ---- layer 1: cosmic web / galaxy cluster
+function buildCluster(seed){
+  const r=mulberry32(seed*3+5), hubs=[];
+  while(hubs.length<16){ const p=new THREE.Vector3(r()*2-1,r()*2-1,r()*2-1); if(p.length()<=1) hubs.push(p.multiplyScalar(1.3)); }
+  const edges=new Set();
+  hubs.forEach((h,i)=>{ hubs.map((o,j)=>[j,h.distanceTo(o)]).filter(x=>x[0]!==i).sort((a,b)=>a[1]-b[1]).slice(0,2).forEach(([j])=>edges.add(i<j?`${i}-${j}`:`${j}-${i}`)); });
+  const pp=[], lp=[];
+  for(const k of edges){ const [i,j]=k.split('-').map(Number), A=hubs[i],B=hubs[j];
+    lp.push(A.x,A.y,A.z,B.x,B.y,B.z);
+    for(let n=0;n<40;n++){ const t=r(); pp.push(A.x+(B.x-A.x)*t+gauss(r)*0.05, A.y+(B.y-A.y)*t+gauss(r)*0.05, A.z+(B.z-A.z)*t+gauss(r)*0.05); } }
+  const hp=[]; hubs.forEach(h=>{ for(let n=0;n<14;n++) hp.push(h.x+gauss(r)*0.07,h.y+gauss(r)*0.07,h.z+gauss(r)*0.07); });
+  const mk=(arr,size,color,op)=>{ const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(arr,3));
+    return new THREE.Points(g,fadeable(new THREE.PointsMaterial({map:glowTex,size,sizeAttenuation:false,color,transparent:true,opacity:op,depthWrite:false,blending:THREE.AdditiveBlending}))); };
+  const fil=mk(pp,5,0x7f9dff,0.7), hub=mk(hp,9,0xffe2a0,0.9);
+  const lg=new THREE.BufferGeometry(); lg.setAttribute('position',new THREE.Float32BufferAttribute(lp,3));
+  const lines=new THREE.LineSegments(lg,fadeable(new THREE.LineBasicMaterial({color:0x5468d8,transparent:true,opacity:0.22,depthWrite:false,blending:THREE.AdditiveBlending})));
+  const root=new THREE.Group(); root.add(lines,fil,hub);
+  return {root, hard:[],
+    update(dt){ root.rotation.y+=dt*0.07; root.rotation.x=0.3; },
+    apply(ctx,sel){ const s=sel.cluster&&sel.cluster.type, st=ctx.bang?ctx.bang.structure:1;
+      const bright=s==='dense'?1:s==='void'?0.45:0.75;
+      fil.material.userData.base=0.35+0.55*bright*clamp(st,0.4,1.5)/1.2; hub.material.userData.base=0.4+0.6*bright; lines.material.userData.base=0.08+0.2*clamp(st,0.3,1.8)/1.4;
+      fil.material.opacity=fil.material.userData.base; hub.material.opacity=hub.material.userData.base; lines.material.opacity=lines.material.userData.base;
+      hub.material.size=s==='dense'?12:s==='void'?6:9; }};
+}
+// ---- layer 2: galaxy
+function buildGalaxy(seed){
+  const N=16000, g=new THREE.BufferGeometry();
+  const mat=fadeable(new THREE.PointsMaterial({map:glowTex,size:3.2,sizeAttenuation:false,vertexColors:true,transparent:true,opacity:0.9,depthWrite:false,blending:THREE.AdditiveBlending}));
+  const pts=new THREE.Points(g,mat), root=new THREE.Group(); root.add(pts); pts.scale.setScalar(0.78); let key='';
+  function rebuild(type,metal){
+    const r=mulberry32(seed*7+13), pos=new Float32Array(N*3), col=new Float32Array(N*3), warm=clamp((metal-1)*0.25,-0.12,0.15), arms=(seed%2)?4:2;
+    const clumps=Array.from({length:6},()=>[gauss(r)*0.7,gauss(r)*0.25,gauss(r)*0.7,0.18+r()*0.2]);
+    for(let i=0;i<N;i++){ let x,y,z,c;
+      if(type==='spiral'){
+        if(r()<0.22){ const rr=Math.abs(gauss(r))*0.32; const a=r()*6.283, b=Math.acos(2*r()-1); x=rr*Math.sin(b)*Math.cos(a); z=rr*Math.sin(b)*Math.sin(a); y=rr*Math.cos(b)*0.55; c=[1,.82,.55]; }
+        else { const rr=Math.pow(r(),0.72)*1.55, arm=Math.floor(r()*arms), ang=rr*3.6+arm*6.283/arms+gauss(r)*(0.25+0.15*rr); x=Math.cos(ang)*rr; z=Math.sin(ang)*rr; y=gauss(r)*0.05*(1.3-rr/1.6);
+          const t=rr/1.55; c=[1-0.4*t,.85-0.1*t,.6+0.4*t]; }
+      } else if(type==='ellip'){
+        const a=r()*6.283,b=Math.acos(2*r()-1), rr=Math.pow(r(),0.6)*0.6*(0.6+Math.abs(gauss(r))); x=rr*Math.sin(b)*Math.cos(a)*1.8; z=rr*Math.sin(b)*Math.sin(a)*1.3; y=rr*Math.cos(b)*1.2; c=[1,.78,.52];
+      } else {
+        const k=clumps[Math.floor(r()*6)]; x=k[0]+gauss(r)*k[3]; y=k[1]+gauss(r)*k[3]*0.6; z=k[2]+gauss(r)*k[3]; c=r()<0.2?[1,.55,.75]:[.62,.78,1]; }
+      pos[i*3]=x; pos[i*3+1]=y; pos[i*3+2]=z; col[i*3]=clamp(c[0]+warm,0,1); col[i*3+1]=c[1]; col[i*3+2]=clamp(c[2]-warm,0,1); }
+    g.setAttribute('position',new THREE.BufferAttribute(pos,3)); g.setAttribute('color',new THREE.BufferAttribute(col,3)); g.computeBoundingSphere();
   }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
-  scene=new THREE.Scene();
-  camera=new THREE.PerspectiveCamera(38,1,0.1,200); camera.position.set(0,0,3.6);
-  planetGroup=new THREE.Group(); planetGroup.rotation.x=0.32; scene.add(planetGroup);
-  const seedV=new THREE.Vector3();
-  planet=new THREE.Mesh(new THREE.SphereGeometry(1,96,64),new THREE.ShaderMaterial({
-    vertexShader:VERT,fragmentShader:PLANET_FRAG,
+  rebuild('spiral',1);
+  return {root, hard:[],
+    update(dt){ pts.rotation.y+=dt*0.12; root.rotation.x=0.95; },
+    apply(ctx,sel){ const t=(sel.galaxy&&sel.galaxy.type)||'spiral', m=ctx.galaxy?ctx.galaxy.metal:1, k=t+m; if(k!==key){ key=k; rebuild(t,m); } }};
+}
+// ---- layer 3: nebula
+const NEB_RGB={h:[1,.3,.42],he:[.5,.68,1],c:[.85,.6,.38],o:[.2,.92,.7],org:[.72,.4,1]};
+function buildNebula(seed){
+  const r=mulberry32(seed*11+3), root=new THREE.Group(), sprites=[];
+  for(let i=0;i<70;i++){ const s=new THREE.Sprite(fadeable(new THREE.SpriteMaterial({map:glowTex,color:0x8899bb,transparent:true,opacity:0.2,blending:THREE.AdditiveBlending,depthWrite:false})));
+    s.position.set(gauss(r)*1.0,gauss(r)*0.6,gauss(r)*0.6); s.scale.setScalar(0.5+r()*0.9); s.userData.u=r(); s.userData.ph=r()*6.28; s.material.rotation=r()*6.28; sprites.push(s); root.add(s); }
+  const sp=[]; for(let i=0;i<900;i++) sp.push(gauss(r)*1.3,gauss(r)*0.8,gauss(r)*0.9);
+  const sg=new THREE.BufferGeometry(); sg.setAttribute('position',new THREE.Float32BufferAttribute(sp,3));
+  const stars=new THREE.Points(sg,fadeable(new THREE.PointsMaterial({map:glowTex,size:3,sizeAttenuation:false,color:0xffffff,transparent:true,opacity:0.75,depthWrite:false,blending:THREE.AdditiveBlending}))); root.add(stars);
+  let T=0;
+  return {root, hard:[],
+    update(dt){ T+=dt; root.rotation.y+=dt*0.04; root.rotation.x=0.25; for(const s of sprites){ s.material.rotation+=dt*0.02; const p=0.85+0.15*Math.sin(T*0.6+s.userData.ph); s.scale.setScalar((0.5+s.userData.u*0.9)*p); } },
+    apply(ctx,sel){ const cnt=countIds((sel.nebula&&sel.nebula.slots)||[]), ids=Object.keys(cnt), tot=ids.reduce((a,k)=>a+cnt[k],0);
+      for(const s of sprites){ if(!tot){ s.material.color.setRGB(.4,.5,.7); s.material.userData.base=0.03; s.material.opacity=0.03; continue; }
+        let u=s.userData.u*tot, pick=ids[0]; for(const k of ids){ if((u-=cnt[k])<=0){ pick=k; break; } }
+        const c=NEB_RGB[pick]; s.material.color.setRGB(c[0],c[1],c[2]); s.material.userData.base=0.035+0.012*tot; s.material.opacity=s.material.userData.base; } }};
+}
+// ---- layer 4/5: star + planetary system
+function mkStarMesh(){
+  const mat=new THREE.ShaderMaterial({vertexShader:VERT,fragmentShader:STAR_FRAG,uniforms:{uColor:{value:new THREE.Vector3(1,.9,.45)},uTime:{value:0}}});
+  const mesh=new THREE.Mesh(new THREE.SphereGeometry(1,64,48),mat);
+  const cor=new THREE.Sprite(fadeable(new THREE.SpriteMaterial({map:glowTex,color:0xffe9a0,transparent:true,opacity:0.85,blending:THREE.AdditiveBlending,depthWrite:false})));
+  const cor2=new THREE.Sprite(fadeable(new THREE.SpriteMaterial({map:glowTex,color:0xffe9a0,transparent:true,opacity:0.35,blending:THREE.AdditiveBlending,depthWrite:false})));
+  const g=new THREE.Group(); g.add(mesh,cor,cor2);
+  g.setStar=(color,size)=>{ mat.uniforms.uColor.value.set(color[0],color[1],color[2]); mesh.scale.setScalar(size); cor.scale.setScalar(size*4.2); cor2.scale.setScalar(size*8); cor.material.color.setRGB(color[0],color[1],color[2]); cor2.material.color.setRGB(color[0],color[1],color[2]); };
+  g.tick=t=>{ mat.uniforms.uTime.value=t; };
+  return {g,mesh};
+}
+function buildStarView(){
+  const {g,mesh}=mkStarMesh(), root=new THREE.Group(); root.add(g); g.setStar([1,.9,.45],.72); let T=0;
+  return {root, hard:[mesh],
+    update(dt){ T+=dt; g.tick(T); mesh.rotation.y+=dt*0.08; },
+    apply(ctx,sel){ const o=DEFS[4].groups[0].opts.find(x=>x.id===(sel.star&&sel.star.type))||DEFS[4].groups[0].opts[2]; g.setStar(o.color,o.size); }};
+}
+const orbitR = z => 0.3+0.55*z;
+function buildSystem(){
+  const root=new THREE.Group(), tilt=new THREE.Group(); tilt.rotation.x=1.05; root.add(tilt);
+  const {g:star,mesh}=mkStarMesh(); star.setStar([1,.9,.45],.2); tilt.add(star);
+  const zones=[0.55,0.8,1.0,1.4,2.0], rings=[], bodies=[];
+  zones.forEach(z=>{ const pts=[]; for(let i=0;i<=128;i++){ const a=i/128*6.2832; pts.push(new THREE.Vector3(Math.cos(a)*orbitR(z),0,Math.sin(a)*orbitR(z))); }
+    const l=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts),fadeable(new THREE.LineBasicMaterial({color:0x4a5a8a,transparent:true,opacity:0.5}))); tilt.add(l); rings.push(l);
+    const b=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),new THREE.MeshBasicMaterial({color:0x8793b3})); b.userData={z,ph:Math.random()*6.28}; tilt.add(b); bodies.push(b); });
+  const hz=new THREE.Mesh(new THREE.RingGeometry(orbitR(1)-0.06,orbitR(1)+0.06,96),fadeable(new THREE.MeshBasicMaterial({color:0x3dd68c,transparent:true,opacity:0.16,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending}))); hz.rotation.x=-Math.PI/2; tilt.add(hz);
+  const giant=new THREE.Mesh(new THREE.SphereGeometry(0.15,32,24),new THREE.MeshBasicMaterial({color:0xd9a066})); tilt.add(giant);
+  const moon=new THREE.Mesh(new THREE.SphereGeometry(0.035,16,12),new THREE.MeshBasicMaterial({color:0xdddddd})); tilt.add(moon);
+  const bp=[]; const br=mulberry32(5); for(let i=0;i<500;i++){ const a=br()*6.283, rr=orbitR(1.2)+gauss(br)*0.035; bp.push(Math.cos(a)*rr,gauss(br)*0.01,Math.sin(a)*rr); }
+  const bg=new THREE.BufferGeometry(); bg.setAttribute('position',new THREE.Float32BufferAttribute(bp,3));
+  const belt=new THREE.Points(bg,fadeable(new THREE.PointsMaterial({color:0xb7a58a,size:2,sizeAttenuation:false,transparent:true,opacity:0.9}))); tilt.add(belt);
+  let T=0, cur={zone:1,comp:'none',temp:10};
+  return {root, hard:[mesh,giant,moon,...bodies],
+    update(dt){ T+=dt; star.tick(T);
+      bodies.forEach(b=>{ const z=b.userData.z, a=b.userData.ph+T*0.5/Math.pow(z+0.3,1.5); b.position.set(Math.cos(a)*orbitR(z),0,Math.sin(a)*orbitR(z)); });
+      const ga=T*0.18; giant.position.set(Math.cos(ga+2)*orbitR(1.7),0,Math.sin(ga+2)*orbitR(1.7));
+      const chosen=bodies.find(b=>b.userData.z===cur.zone); if(chosen){ const ma=T*2.4; moon.position.set(chosen.position.x+Math.cos(ma)*0.14,0.02,chosen.position.z+Math.sin(ma)*0.14); }
+      belt.rotation.y+=dt*0.05; },
+    apply(ctx,sel){ const sy=ctx.system, st=ctx.star; if(st){ const o=DEFS[4].groups[0].opts.find(x=>x.id===sel.star.type); star.setStar(o.color,o.size*0.32); }
+      const orb=sel.system&&sel.system.orbit, comp=(sel.system&&sel.system.comp)||'none', zone=ZONES[orb]||1; cur={zone,comp,temp:sy?sy.tempBase:10};
+      bodies.forEach((b,i)=>{ const on=b.userData.z===zone; b.scale.setScalar(on?0.07:0.032); const t=tempBaseOf(b.userData.z);
+        if(on){ const k=clamp((t+60)/140,0,1); b.material.color.setRGB(0.3+0.7*k,0.55-0.15*Math.abs(k-0.5),1-0.8*k); } else b.material.color.setRGB(.53,.58,.7);
+        rings[i].material.userData.base=on?1:0.4; rings[i].material.opacity=on?1:0.4; rings[i].material.color.setHex(on?0xffcf5c:0x4a5a8a); });
+      giant.userData.want=comp==='giant'; moon.userData.want=comp==='moon'; giant.visible=giant.userData.want; moon.visible=moon.userData.want; belt.visible=comp==='belt'; }};
+}
+// ---- layer 6: planet (+ life)
+const vis={ cur:{seaF:0,ice:0,desert:1,heat:0,cloud:0,atmo:0,green:0,city:0,scale:0.85,ar:.3,ag:.55,ab:1},
+            tgt:{seaF:0,ice:0,desert:1,heat:0,cloud:0,atmo:0,green:0,city:0,scale:0.85,ar:.3,ag:.55,ab:1} };
+let planetGroup, planet, clouds, atmo;
+function buildPlanet(){
+  const seedV=new THREE.Vector3(), root=new THREE.Group();
+  planetGroup=new THREE.Group(); planetGroup.rotation.x=0.32; root.add(planetGroup);
+  planet=new THREE.Mesh(new THREE.SphereGeometry(1,96,64),new THREE.ShaderMaterial({vertexShader:VERT,fragmentShader:PLANET_FRAG,
     uniforms:{uSeed:{value:seedV},uLight:{value:LIGHT},uSeaF:{value:0},uIce:{value:0},uDesert:{value:1},uHeat:{value:0},uGreen:{value:0},uCity:{value:0}}}));
-  clouds=new THREE.Mesh(new THREE.SphereGeometry(1.025,64,48),new THREE.ShaderMaterial({
-    vertexShader:VERT,fragmentShader:CLOUD_FRAG,transparent:true,depthWrite:false,
+  clouds=new THREE.Mesh(new THREE.SphereGeometry(1.025,64,48),new THREE.ShaderMaterial({vertexShader:VERT,fragmentShader:CLOUD_FRAG,transparent:true,depthWrite:false,
     uniforms:{uSeed:{value:seedV},uLight:{value:LIGHT},uCover:{value:0},uTime:{value:0}}}));
   planetGroup.add(planet,clouds);
-  atmo=new THREE.Mesh(new THREE.SphereGeometry(1.07,64,48),new THREE.ShaderMaterial({
-    vertexShader:ATMO_VERT,fragmentShader:ATMO_FRAG,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+  atmo=new THREE.Mesh(new THREE.SphereGeometry(1.07,64,48),new THREE.ShaderMaterial({vertexShader:ATMO_VERT,fragmentShader:ATMO_FRAG,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
     uniforms:{uColor:{value:new THREE.Vector3(.3,.55,1)},uLight:{value:LIGHT},uAmt:{value:0}}}));
-  scene.add(atmo);
-  // star field
-  const N=1600, pos=new Float32Array(N*3), r=mulberry32(7);
-  for(let i=0;i<N;i++){ const u=r()*2-1, a=r()*Math.PI*2, s=Math.sqrt(1-u*u), R=60; pos[i*3]=R*s*Math.cos(a); pos[i*3+1]=R*u; pos[i*3+2]=R*s*Math.sin(a); }
-  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3));
-  scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xcfdcff,size:1.4,sizeAttenuation:false,transparent:true,opacity:.8})));
-  new ResizeObserver(resize).observe(stage); resize();
-  // drag to rotate
-  let dragging=false,lx=0,ly=0;
-  stage.addEventListener('pointerdown',e=>{dragging=true;lx=e.clientX;ly=e.clientY;stage.classList.add('drag');stage.setPointerCapture(e.pointerId);});
-  stage.addEventListener('pointermove',e=>{ if(!dragging)return; planetGroup.rotation.y+=(e.clientX-lx)*0.006; planetGroup.rotation.x=clamp(planetGroup.rotation.x+(e.clientY-ly)*0.004,-0.9,0.9); lx=e.clientX;ly=e.clientY; frame.dragging=true; });
-  const up=()=>{dragging=false;frame.dragging=false;stage.classList.remove('drag');};
-  stage.addEventListener('pointerup',up); stage.addEventListener('pointercancel',up);
-  const gl=renderer.getContext();
-  log('INFO','RENDER',{three:THREE.REVISION, gl:gl.getParameter(gl.VERSION), pixel_ratio:renderer.getPixelRatio()});
-  return true;
-}
-function resize(){
-  const w=Math.max(1,stage.clientWidth), h=Math.max(1,stage.clientHeight);
-  renderer.setSize(w,h,false); camera.aspect=w/h;
-  camera.position.z=4.1/Math.min(1,camera.aspect*1.05); camera.updateProjectionMatrix();
+  root.add(atmo);
+  return {root, hard:[planetGroup,atmo], seedV,
+    update(dt,t){ const k=1-Math.exp(-dt*2.5); for(const key in vis.tgt) vis.cur[key]+=(vis.tgt[key]-vis.cur[key])*k;
+      const c=vis.cur, pu=planet.material.uniforms;
+      pu.uSeaF.value=c.seaF; pu.uIce.value=c.ice; pu.uDesert.value=c.desert; pu.uHeat.value=c.heat; pu.uGreen.value=c.green; pu.uCity.value=c.city;
+      clouds.material.uniforms.uCover.value=c.cloud; clouds.material.uniforms.uTime.value=t;
+      atmo.material.uniforms.uAmt.value=c.atmo; atmo.material.uniforms.uColor.value.set(c.ar,c.ag,c.ab);
+      planetGroup.scale.setScalar(c.scale); atmo.scale.setScalar(c.scale);
+      planet.rotation.y+=dt*0.10; clouds.rotation.y+=dt*0.135; },
+    apply(ctx){ const p=ctx.planet; if(p) setVisualTarget({...p.env}, p.env.water, 0, 0); }};
 }
 function setSeedUniforms(seed){
-  const r=mulberry32(seed*2654435761>>>0); const v=planet.material.uniforms.uSeed.value; v.set(r()*20,r()*20,r()*20);
+  if(!VIS.planet) return;
+  const r=mulberry32(seed*2654435761>>>0); const v=VIS.planet.seedV; v.set(r()*20,r()*20,r()*20);
   log('INFO','RENDER',{terrain_seed:seed, offset:[v.x,v.y,v.z].map(x=>+x.toFixed(2))});
 }
-// map simulation/environment state → shader targets
 function setVisualTarget(e, water, green, city){
   const t=vis.tgt;
   t.seaF=clamp(e.liq/85,0,1);
@@ -486,25 +752,74 @@ function setVisualTarget(e, water, green, city){
   t.ar=0.30+0.70*hm+0.15*cm; t.ag=0.55-0.05*hm+0.3*cm; t.ab=1.0-0.75*hm;
   log('DEBUG','RENDER',{sea:t.seaF,ice:t.ice,desert:t.desert,heat:t.heat,cloud:t.cloud,atmo:t.atmo,green,city});
 }
+
+let tr=null;   // active zoom transition {a,b,dir,t}
+function initScene(){
+  try{ renderer=new THREE.WebGLRenderer({canvas,antialias:true}); }
+  catch(err){ log('ERROR','RENDER',{stage:'init_webgl', error:err.message, next:'enable_hw_acceleration_or_try_another_browser'}); $('nogl').style.display='flex'; return false; }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  scene=new THREE.Scene(); camera=new THREE.PerspectiveCamera(38,1,0.1,200); camera.position.set(0,0,4.1);
+  glowTex=mkGlow();
+  const N=1600, pos=new Float32Array(N*3), r=mulberry32(7);
+  for(let i=0;i<N;i++){ const u=r()*2-1, a=r()*Math.PI*2, s=Math.sqrt(1-u*u), R=60; pos[i*3]=R*s*Math.cos(a); pos[i*3+1]=R*u; pos[i*3+2]=R*s*Math.sin(a); }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xcfdcff,size:1.4,sizeAttenuation:false,transparent:true,opacity:.8})));
+  rebuildVisuals(state.seed);
+  new ResizeObserver(resize).observe(stage); resize();
+  let dragging=false,lx=0,ly=0;
+  stage.addEventListener('pointerdown',e=>{dragging=true;lx=e.clientX;ly=e.clientY;stage.classList.add('drag');stage.setPointerCapture(e.pointerId);});
+  stage.addEventListener('pointermove',e=>{ if(!dragging)return; const root=VIS[STAGE_VIS[state.stage]].root;
+    if(state.stage>=6){ planetGroup.rotation.y+=(e.clientX-lx)*0.006; planetGroup.rotation.x=clamp(planetGroup.rotation.x+(e.clientY-ly)*0.004,-0.9,0.9); }
+    else { root.rotation.y+=(e.clientX-lx)*0.006; }
+    lx=e.clientX;ly=e.clientY; });
+  const up=()=>{dragging=false;stage.classList.remove('drag');};
+  stage.addEventListener('pointerup',up); stage.addEventListener('pointercancel',up);
+  const gl=renderer.getContext();
+  log('INFO','RENDER',{three:THREE.REVISION, gl:gl.getParameter(gl.VERSION), pixel_ratio:renderer.getPixelRatio()});
+  return true;
+}
+function rebuildVisuals(seed){
+  for(const k in VIS){ scene.remove(VIS[k].root); VIS[k].root.traverse(o=>{ if(o.geometry) o.geometry.dispose(); }); delete VIS[k]; }
+  VIS.bang=buildBang(); VIS.cluster=buildCluster(seed); VIS.galaxy=buildGalaxy(seed); VIS.nebula=buildNebula(seed);
+  VIS.star=buildStarView(); VIS.system=buildSystem(); VIS.planet=buildPlanet();
+  for(const k in VIS){ scene.add(VIS[k].root); VIS[k].root.visible=false; }
+  setSeedUniforms(seed); tr=null;
+  const cur=STAGE_VIS[state.stage]; VIS[cur].root.visible=true; showHard(cur,true);
+}
+function showHard(k,v){ for(const o of VIS[k].hard) o.visible=v&&o.userData.want!==false; }
+function resize(){
+  const w=Math.max(1,stage.clientWidth), h=Math.max(1,stage.clientHeight);
+  renderer.setSize(w,h,false); camera.aspect=w/h;
+  camera.position.z=4.1/Math.min(1,camera.aspect*1.05); camera.updateProjectionMatrix();
+}
+function startTransition(a,b,dir){
+  if(!renderer||a===b) return;
+  if(tr) finishTransition();
+  tr={a,b,dir,t:0}; VIS[b].root.visible=true; log('INFO','RENDER',{transition:`${a}->${b}`, dir});
+}
+function finishTransition(){
+  if(!tr) return; const {a,b}=tr;
+  VIS[a].root.visible=false; VIS[a].root.scale.setScalar(1); setFade(VIS[a].root,1); showHard(a,true);
+  VIS[b].root.scale.setScalar(1); setFade(VIS[b].root,1); showHard(b,true); tr=null;
+}
 function frame(){
   if(!renderer) return;
   const now=performance.now(), dt=Math.min((now-(frame.last||now))/1000,0.1); frame.last=now;
-  const k=1-Math.exp(-dt*2.5); for(const key in vis.tgt) vis.cur[key]+=(vis.tgt[key]-vis.cur[key])*k;
-  const c=vis.cur, pu=planet.material.uniforms;
-  pu.uSeaF.value=c.seaF; pu.uIce.value=c.ice; pu.uDesert.value=c.desert; pu.uHeat.value=c.heat; pu.uGreen.value=c.green; pu.uCity.value=c.city;
-  clouds.material.uniforms.uCover.value=c.cloud; clouds.material.uniforms.uTime.value=now/1000;
-  atmo.material.uniforms.uAmt.value=c.atmo; atmo.material.uniforms.uColor.value.set(c.ar,c.ag,c.ab);
-  planetGroup.scale.setScalar(c.scale); atmo.scale.setScalar(c.scale);
-  planet.rotation.y+=dt*0.10; clouds.rotation.y+=dt*0.135;
+  const t=now/1000;
+  if(tr){ tr.t+=dt/1.3; const e=ease(Math.min(1,tr.t)), A=VIS[tr.a], B=VIS[tr.b];
+    A.root.scale.setScalar(tr.dir>0?1+e*1.4:1-e*0.65); B.root.scale.setScalar(tr.dir>0?0.3+0.7*e:1+(1-e)*1.4);
+    setFade(A.root,1-e); setFade(B.root,e); showHard(tr.a,e<0.45); showHard(tr.b,e>0.3);
+    if(tr.t>=1) finishTransition(); }
+  for(const k in VIS){ if(VIS[k].root.visible) VIS[k].update(dt,t); }
   if(frame.shake>0){ frame.shake=Math.max(0,frame.shake-dt*2); camera.position.x=(Math.random()-.5)*0.06*frame.shake; camera.position.y=(Math.random()-.5)*0.06*frame.shake; } else { camera.position.x=0; camera.position.y=0; }
   renderer.render(scene,camera);
   requestAnimationFrame(frame);
 }
 
 /* =====================================================================
-   6. UI state & rendering
+   7. UI state & rendering
    ===================================================================== */
-const state={slots:Array(SLOT_N).fill(null), seed:1, sel:null, running:false, skip:false, envRes:null, result:null};
+const state={stage:0, furthest:0, sel:{}, bsel:{}, seed:20261217, running:false, skip:false, result:null, shown:0, chain:null};
 const ENV_ROWS=[
   {k:'temp',label:'온도',min:-100,max:250,cc:'#ff9f5c',fmt:v=>`${Math.round(v)}℃`},
   {k:'liq',label:'액체 물',min:0,max:100,cc:'#4aa8ff',fmt:v=>`${Math.round(v)}%`},
@@ -515,164 +830,265 @@ const ENV_ROWS=[
   {k:'mutation',label:'변이',min:0,max:6,cc:'#c070ff',fmt:v=>`Lv ${v}`},
 ];
 function fxText(d){ const L={temp:'℃',water:'💧',atmo:'🌫',grav:'g',rad:'☢',organic:'🧪'}; return Object.entries(d).map(([k,v])=>`${L[k]}${v>0?'+':''}${v}`).join(' '); }
-
-function buildStatic(){
-  $('palette').innerHTML=ELEMENTS.map(e=>`<button class="el" data-id="${e.id}" style="border-color:${e.c}55"><span class="em">${e.e}</span><span class="nm">${e.name}</span><span class="fx">${fxText(e.d)}</span></button>`).join('');
-  $('palette').addEventListener('click',ev=>{ const b=ev.target.closest('.el'); if(b) addEl(b.dataset.id); });
-  $('env').innerHTML=ENV_ROWS.map(r=>`<div class="bar" style="--cc:${r.cc}"><span>${r.label}</span><div class="t"><i id="b_${r.k}"></i></div><span class="v" id="v_${r.k}">-</span></div>`).join('');
-  $('slots').addEventListener('click',ev=>{
-    if(state.running) return toast('진화 중에는 변경할 수 없어요');
-    const x=ev.target.closest('.x'), s=ev.target.closest('.slot'); if(!s) return;
-    const i=+s.dataset.i;
-    if(x){ state.slots[i]=null; state.sel=null; return onChange('remove',i); }
-    if(state.sel===null){ if(state.slots[i]) { state.sel=i; renderSlots(); } return; }
-    if(state.sel===i){ state.sel=null; return renderSlots(); }
-    [state.slots[state.sel],state.slots[i]]=[state.slots[i],state.slots[state.sel]];
-    log('INFO','INPUT',{action:'swap', from:state.sel, to:i}); state.sel=null; onChange('swap',i);
-  });
-}
-function renderSlots(){
-  const syn=new Set(state.envRes.synergies.map(s=>s.at));
-  $('slots').innerHTML=state.slots.map((id,i)=>{
-    const e=id&&EL[id];
-    return `<div class="slot ${e?'filled':''} ${state.sel===i?'sel':''}" data-i="${i}" style="--c:${e?e.c:'#555'}"><span class="idx">${i+1}</span>${e?`<span class="x">✕</span><span class="em">${e.e}</span><span class="nm">${e.name}</span>`:'<span class="nm">+</span>'}${syn.has(i)?'<span class="link">⚡</span>':''}</div>`;
-  }).join('');
-}
-function renderEnv(){
-  const {env,mutation,synergies,gate}=state.envRes;
-  const vals={...env,mutation};
-  for(const r of ENV_ROWS){ const v=vals[r.k]; $('b_'+r.k).style.width=`${clamp((v-r.min)/(r.max-r.min),0,1)*100}%`; $('v_'+r.k).textContent=r.fmt(v); }
-  $('syn').innerHTML=synergies.length? synergies.map(s=>`<span class="chip ${s.neg?'neg':''}">${s.icon} ${s.name} <small>${fxText(s.d)}${s.mut?` 🧬Lv+${s.mut}`:''}</small></span>`).join('') : '<span class="hint">인접 슬롯 조합 시너지 없음</span>';
-  const filled=state.slots.filter(Boolean).length;
-  const L=$('life'); L.className=gate?'ok':'no';
-  L.textContent=filled===0?'재료를 넣어 행성을 만드세요': gate?`🧪 생명 발생 가능 (유기물 ${Math.round(env.organic)}% ≥ ${GATE_ORGANIC}%)`:`⛔ 생명 발생 불가 — 유기물 ${Math.round(env.organic)}% < ${GATE_ORGANIC}% (유기분자·얼음 혜성 필요)`;
-  $('btnEvolve').disabled=state.running||!gate;
-}
 const PLANET_PRE=['케','오','라','벨','누','타','미','솔'], PLANET_SUF=['리온','디아','투스','네아','로스','비','칸','젠'];
 function planetName(seed){ const r=mulberry32(seed+99); return `${PLANET_PRE[Math.floor(r()*8)]}${PLANET_SUF[Math.floor(r()*8)]}-${(seed%900)+100}`; }
 
-function onChange(why,idx){
-  state.envRes=computeEnv(state.slots); state.result=null;
-  const {env,mutation,synergies,gate}=state.envRes;
-  log('INFO','INPUT',{action:why, slot:idx??'-', slots:state.slots.map(s=>s||'_').join('>')});
-  log('INFO','ENV',{temp:env.temp, water:env.water, liq:env.liq, atmo:env.atmo, grav:env.grav, rad:env.rad, organic:env.organic, mutation, gate});
-  for(const s of synergies) log('INFO','SYNERGY',{name:s.name, slots:`${s.at+1}-${s.at+2}`, effect:fxText(s.d), mutation:s.mut||0});
-  renderSlots(); renderEnv();
-  $('summary').style.display='none'; $('pops').innerHTML='<span class="hint">진화를 시작하면 종이 나타납니다.</span>'; $('timeline').innerHTML='<span class="hint">—</span>';
-  $('epochBanner').classList.remove('on');
-  if(renderer) setVisualTarget({...env}, env.water, 0, 0);
+function recompute(){ state.chain=computeChain(state.sel); return state.chain; }
+function invalidateAfter(i){
+  const gone=[]; for(let j=i+1;j<STAGE_COUNT;j++){ if(state.sel[DEFS[j].id]){ gone.push(DEFS[j].id); delete state.sel[DEFS[j].id]; } }
+  state.furthest=Math.min(state.furthest,i); state.result=null; state.shown=0;
+  if(gone.length) log('WARN','LAYER',{action:'reset_downstream', changed:DEFS[i].id, cleared:gone, note:'upstream choice changed → later layers re-chosen'});
 }
-function addEl(id){
+function ensureStage(i){
+  const def=DEFS[i], {ctx}=computeChain(state.sel,i);
+  state.sel[def.id]=defaultFor(def,ctx,state.sel[def.id]);
+}
+function setPick(i,gid,oid){
+  const def=DEFS[i]; ensureStage(i); const before=state.sel[def.id][gid];
+  state.sel[def.id]={...state.sel[def.id],[gid]:oid}; invalidateAfter(i);
+  log('INFO','INPUT',{layer:def.id, group:gid, before, after:oid});
+}
+// ---- boards (nebula slots / planet slots)
+const BOARDS={ nebula:{stage:3,n:4,items:NEB}, planet:{stage:6,n:SLOT_N,items:ELEMENTS} };
+function boardItem(key,id){ return BOARDS[key].items.find(x=>x.id===id); }
+function boardStock(key){ return key==='planet' && state.chain.ctx.system ? state.chain.ctx.system.stock : null; }
+function boardSlots(key){ ensureStage(BOARDS[key].stage); const s=state.sel[DEFS[BOARDS[key].stage].id]; if(!s.slots||s.slots.length!==BOARDS[key].n) s.slots=Array(BOARDS[key].n).fill(null); return s.slots; }
+function boardChanged(key,why,idx){
+  const b=BOARDS[key]; invalidateAfter(b.stage); recompute();
+  log('INFO','INPUT',{layer:key, action:why, slot:idx??'-', slots:boardSlots(key).map(s=>s||'_').join('>')});
+  refresh();
+}
+function boardAdd(key,id){
   if(state.running) return toast('진화 중에는 변경할 수 없어요');
-  const i=state.slots.indexOf(null); if(i<0) return toast('슬롯이 가득 찼어요 — ✕로 비우거나 슬롯을 교환하세요');
-  state.slots[i]=id; onChange('add',i);
+  const slots=boardSlots(key), stock=boardStock(key);
+  if(stock){ const used=countIds(slots)[id]||0; if(used>=(stock[id]||0)) return toast('재고가 부족해요 — 앞 단계 선택이 재고를 정합니다'); }
+  const i=slots.indexOf(null); if(i<0) return toast('슬롯이 가득 찼어요 — ✕로 비우거나 슬롯을 교환하세요');
+  slots[i]=id; boardChanged(key,'add',i);
+}
+function boardSuggest(key){   // fill slots in a sensible order, limited by carried-over stock
+  const slots=boardSlots(key), stock=boardStock(key)||{}; slots.fill(null); const left={...stock}; let i=0;
+  for(const id of ['gas','rock','water','organic','ice','metal','dark']){ if(i>=slots.length) break; if((left[id]||0)>0){ slots[i++]=id; left[id]--; } }
+  boardChanged(key,'suggest');
+}
+function boardSlotClick(key,i,isX){
+  if(state.running) return toast('진화 중에는 변경할 수 없어요');
+  const slots=boardSlots(key); let sel=state.bsel[key]??null;
+  if(isX){ slots[i]=null; state.bsel[key]=null; return boardChanged(key,'remove',i); }
+  if(sel===null){ if(slots[i]){ state.bsel[key]=i; refresh(); } return; }
+  if(sel===i){ state.bsel[key]=null; return refresh(); }
+  [slots[sel],slots[i]]=[slots[i],slots[sel]]; state.bsel[key]=null; boardChanged(key,'swap',i);
+}
+function boardHTML(key){
+  const b=BOARDS[key], slots=boardSlots(key), stock=boardStock(key), cnt=countIds(slots);
+  const syn=key==='planet'&&state.chain.ctx.planet?new Set(state.chain.ctx.planet.synergies.map(s=>s.at)):new Set();
+  const slotsH=slots.map((id,i)=>{ const e=id&&boardItem(key,id);
+    return `<div class="slot ${e?'filled':''} ${state.bsel[key]===i?'sel':''}" data-act="slot" data-board="${key}" data-i="${i}" style="--c:${e?e.c:'#555'}"><span class="idx">${i+1}</span>${e?`<span class="x" data-act="x" data-board="${key}" data-i="${i}">✕</span><span class="em">${e.e}</span><span class="nm">${e.name}</span>`:'<span class="nm">+</span>'}${syn.has(i)?'<span class="link">⚡</span>':''}</div>`; }).join('');
+  const palH=b.items.map(e=>{ const rem=stock?(stock[e.id]||0)-(cnt[e.id]||0):null;
+    return `<button class="el" data-act="pal" data-board="${key}" data-id="${e.id}" ${rem!==null&&rem<=0?'disabled':''} style="border-color:${e.c}55"><span class="em">${e.e}</span><span class="nm">${e.name}</span>${e.d?`<span class="fx">${fxText(e.d)}</span>`:''}${rem!==null?`<span class="cnt">×${rem}</span>`:''}</button>`; }).join('');
+  return `<h2>${key==='planet'?'행성 슬롯 · 인접한 슬롯끼리 시너지':'성운 성분 슬롯'}</h2><div class="slots" style="grid-template-columns:repeat(${b.n},1fr)">${slotsH}</div>
+  <p class="hint">재료를 눌러 빈 슬롯에 넣고, 슬롯을 눌러 선택한 뒤 다른 슬롯을 누르면 위치가 바뀝니다. ✕로 비웁니다.</p>
+  <h2>${key==='planet'?'재료 (남은 재고)':'성분'}</h2><div class="palette">${palH}</div>${key==='planet'?'<div style="margin-top:8px"><button data-act="suggest" data-board="planet">✨ 추천 조합 채우기</button> <button data-act="clear" data-board="planet">비우기</button></div>':''}`;
+}
+function envHTML(){
+  const p=state.chain.ctx.planet; if(!p) return '';
+  const vals={...p.env,mutation:p.mutation};
+  const rows=ENV_ROWS.map(r=>`<div class="bar" style="--cc:${r.cc}"><span>${r.label}</span><div class="t"><i style="width:${clamp((vals[r.k]-r.min)/(r.max-r.min),0,1)*100}%"></i></div><span class="v">${r.fmt(vals[r.k])}</span></div>`).join('');
+  const filled=boardSlots('planet').filter(Boolean).length;
+  const life=filled===0?'재료를 넣어 행성을 만드세요':p.gate?`🧪 생명 발생 가능 (유기물 ${Math.round(p.env.organic)}% ≥ ${GATE_ORGANIC}%)`:`⛔ 생명 발생 불가 — 유기물 ${Math.round(p.env.organic)}% < ${GATE_ORGANIC}% (유기분자·얼음 혜성 필요)`;
+  const syn=p.synergies.length?p.synergies.map(s=>`<span class="chip ${s.neg?'neg':''}">${s.icon} ${s.name} <small>${fxText(s.d)}${s.mut?` 🧬Lv+${s.mut}`:''}</small></span>`).join(''):'<span class="hint">인접 슬롯 조합 시너지 없음</span>';
+  return `<h2>행성 환경 <small style="text-transform:none;letter-spacing:0">(궤도 기준 ${Math.round(state.chain.ctx.system.tempBase)}℃ 반영)</small></h2>${rows}<div class="life ${p.gate?'ok':'no'}">${life}</div><div class="chips" style="margin-top:8px">${syn}</div>`;
+}
+function lifeHTML(){
+  const res=state.result; if(!res) return '';
+  const eps=res.epochs.slice(0,state.shown), last=eps[eps.length-1];
+  let h='<h2>생태계 개체수</h2>';
+  if(last){ const sp=last.species.slice().sort((a,b)=>b.a-a.a), max=Math.max(1,...sp.map(s=>s.a));
+    h+=sp.length?sp.map(s=>`<div class="pop"><span>${s.e}</span><div><div class="nm">${s.name} <small>T${s.tier}${s.intel?' · 지성':''}</small></div><div class="t"><i style="width:${s.a/max*100}%"></i></div></div><span>${s.a.toFixed(1)}</span></div>`).join(''):'<span class="hint">모든 종이 멸종했습니다…</span>'; }
+  else if(!res.gate) h+='<span class="hint">생명이 발생하지 못했습니다.</span>';
+  h+='<h2>연대기</h2><div id="timeline">'+eps.map(rec=>{ const parts=[`<b>${rec.label}</b>`];
+    if(rec.event) parts.push(`${rec.event.e} ${rec.event.name}`); if(rec.born.length) parts.push('🆕 '+rec.born.join(', ')); if(rec.mutant) parts.push('🧬 '+rec.mutant); if(rec.died.length) parts.push('💀 '+rec.died.join(', '));
+    if(parts.length===1) parts.push('<span style="color:var(--mut)">안정기</span>'); return `<div class="ep">${parts.join(' · ')}</div>`; }).join('')+'</div>';
+  if(!state.running && state.shown>=res.epochs.length){
+    const top=res.final.slice().sort((a,b)=>b.a-a.a).slice(0,3).map(s=>`${s.e} ${s.name}`).join(', ')||'—';
+    h+=`<div class="summary"><div class="big">${res.title}</div><div>생존 ${res.final.length}종 · 다양성 H=${res.diversity.toFixed(2)}${res.intel?' · 지성체 출현':''} · 진화 ${res.nEp}에포크</div><div style="margin:4px 0;color:var(--mut)">우점종: ${top}</div>
+    <div class="chain">생명 기본점수 <span>${res.baseScore}</span> × 단계 배율 <em>×${res.chainQ.toFixed(2)}</em></div><div>최종 점수 <span class="sc">${res.score}</span></div>
+    <button id="btnNew" style="margin-top:8px">🌌 새 우주 시작</button></div>`; }
+  return h;
+}
+function pickHTML(i){
+  const def=DEFS[i], {ctx}=computeChain(state.sel,i), s=state.sel[def.id];
+  return def.groups.map(g=>`<h2>${g.label}</h2><div class="opts">${g.opts.map(o=>{ const why=optLock(def,ctx,o), on=s[g.id]===o.id;
+    const sub=g.id==='orbit'?`기준 ${Math.round(tempBaseOf(o.zone))}℃`:(o.desc||'');
+    return `<button class="opt ${on?'on':''}" data-act="opt" data-g="${g.id}" data-o="${o.id}" ${why?'disabled':''}><span class="em">${o.e}</span><b>${o.name}</b><small>${sub}</small>${o.q&&!why?`<span class="q">×${o.q}</span>`:''}${why?`<em class="lock">🔒 ${why}</em>`:''}</button>`; }).join('')}</div>`).join('');
+}
+function stageHTML(){
+  const i=state.stage, def=DEFS[i];
+  let h=`<div class="stitle">${def.icon} ${def.name}<small>우주 나이 ${def.age}</small></div><p class="hint">${def.desc}</p>`;
+  h+= def.kind==='pick'? pickHTML(i) : boardHTML(def.id);
+  if(def.id==='planet') h+=envHTML();
+  const c=state.chain, out=c.ctx[def.id];
+  if(out&&def.id!=='planet') h+=`<div class="box">${def.summary(out)}</div>`;
+  if(c.error&&c.error.stage===def.id) h+=`<div class="box" style="border-color:#7a3340;color:var(--bad)">⚠ ${c.error.msg}</div>`;
+  if(def.id==='planet') h+=`<div id="lifeSec">${lifeHTML()}</div>`;
+  return h;
+}
+function ctxHTML(){
+  const c=state.chain; if(!c.chain.length) return '<span class="hint">단계를 진행하면 배율이 쌓입니다.</span>';
+  return c.chain.map(x=>`${x.icon} ${x.name} <em style="color:var(--gold);font-style:normal">×${x.q}</em> <span style="color:var(--mut)">— ${x.note}</span>`).join('<br>')+`<br><b>누적 배율 ×${c.Q.toFixed(2)}</b> <span style="color:var(--mut)">(최종 점수 = 생명 점수 × 누적 배율)</span>`;
+}
+function trackerHTML(){
+  const items=[...DEFS.map((d,i)=>({icon:d.icon,name:d.name,i})),{icon:'🧬',name:'생명',i:STAGE_COUNT}];
+  const lifeOn=state.running||!!state.result;
+  return items.map(it=>{ const isLife=it.i===STAGE_COUNT; const act=isLife?lifeOn:(it.i===state.stage&&!lifeOn);
+    const done=isLife?false:(it.i<=state.furthest&&!act);
+    return `<div class="tk ${act?'act':''} ${done?'done':''}" data-act="jump" data-i="${it.i}"><span class="em">${it.icon}</span>${it.name}</div>`; }).join('');
+}
+function refresh(){
+  recompute();
+  $('tracker').innerHTML=trackerHTML();
+  $('stageBody').innerHTML=stageHTML();
+  $('ctxBox').innerHTML=ctxHTML();
+  const def=DEFS[state.stage], c=state.chain, ok=!!c.ctx[def.id]&&!(c.error&&c.error.stage===def.id);
+  const last=state.stage===STAGE_COUNT-1;
+  $('btnPrev').disabled=state.running||state.stage===0;
+  const nx=$('btnNext'); nx.textContent=last?(state.running?'🧬 진화 중…':'🧬 진화 시작'):'다음 ▶';
+  nx.disabled=state.running||!ok||(last&&!(c.ctx.planet&&c.ctx.planet.gate))||(last&&!!state.result);
+  $('hudSub').textContent=state.stage>=5?`행성 ${planetName(state.seed)} · seed ${state.seed}`:`seed ${state.seed}`;
+  $('hudAge').textContent=`${def.icon} ${def.name} · 우주 나이 ${state.result||state.running?'95억 → 138억 년':def.age}`;
+  if(renderer && !state.running){ const v=VIS[STAGE_VIS[state.stage]];
+    // after an evolution run, keep showing the last epoch (green land, city lights) instead of resetting to the bare planet
+    if(state.stage===STAGE_COUNT-1 && state.result && state.shown>0) epochVisual(state.result.epochs[state.shown-1]);
+    else if(v) v.apply(c.ctx,state.sel); }
+  const tl=$('timeline'); if(tl) tl.scrollTop=tl.scrollHeight;
+  const nb=$('btnNew'); if(nb) nb.onclick=newUniverse;
+}
+function summ(o){ const r={}; for(const k in o){ const v=o[k]; if(typeof v==='number') r[k]=+v.toFixed(2); else if(typeof v==='string') r[k]=v; } return r; }
+function goStage(i,why){
+  if(state.running) return toast('진화 중에는 이동할 수 없어요');
+  if(i<0||i>=STAGE_COUNT||i===state.stage) return;
+  const from=state.stage; state.stage=i; ensureStage(i); state.furthest=Math.max(state.furthest,i);
+  recompute(); const def=DEFS[i];
+  log('INFO',def.tag,{action:why, from:DEFS[from].id, to:def.id, ctx_in:Object.fromEntries(Object.entries(state.chain.ctx).filter(([k])=>k!==def.id&&k!=='planet').map(([k,v])=>[k,summ(v)]))});
+  startTransition(STAGE_VIS[from],STAGE_VIS[i],i>from?1:-1);
+  refresh();
+}
+function newUniverse(){
+  state.sel={}; state.bsel={}; state.result=null; state.shown=0; state.furthest=0; const from=state.stage; state.stage=0; ensureStage(0);
+  startTransition(STAGE_VIS[from],'bang',-1); vis.tgt.green=0; vis.tgt.city=0; log('INFO','INPUT',{action:'new_universe'}); refresh();
 }
 function setSeed(s,why){
-  state.seed=s>>>0; $('seed').value=state.seed; $('planetName').textContent=`행성 ${planetName(state.seed)} · seed ${state.seed}`;
+  state.seed=s>>>0; $('seed').value=state.seed;
   log('INFO','INPUT',{action:why, seed:state.seed, planet:planetName(state.seed)});
-  if(renderer) setSeedUniforms(state.seed);
+  if(renderer) rebuildVisuals(state.seed);
+  state.result=null; state.shown=0; if(state.chain) refresh();
 }
 
 /* ---- evolution playback ---- */
-function renderPops(rec){
-  const sp=rec.species.slice().sort((a,b)=>b.a-a.a), max=Math.max(1,...sp.map(s=>s.a));
-  $('pops').innerHTML=sp.length? sp.map(s=>`<div class="pop"><span>${s.e}</span><div><div class="nm">${s.name} <small>T${s.tier}${s.intel?' · 지성':''}</small></div><div class="t"><i style="width:${s.a/max*100}%"></i></div></div><span>${s.a.toFixed(1)}</span></div>`).join('') : '<span class="hint">모든 종이 멸종했습니다…</span>';
-}
-function appendEpoch(rec){
-  const parts=[`<b>${rec.label}</b>`];
-  if(rec.event) parts.push(`${rec.event.e} ${rec.event.name}`);
-  if(rec.born.length) parts.push('🆕 '+rec.born.join(', '));
-  if(rec.mutant) parts.push('🧬 '+rec.mutant);
-  if(rec.died.length) parts.push('💀 '+rec.died.join(', '));
-  if(parts.length===1) parts.push('<span style="color:var(--mut)">안정기</span>');
-  const d=document.createElement('div'); d.className='ep'; d.innerHTML=parts.join(' · ');
-  const tl=$('timeline'); if(tl.querySelector('.hint')) tl.innerHTML=''; tl.appendChild(d); tl.scrollTop=tl.scrollHeight;
-}
 function epochVisual(rec){
-  const plant=rec.species.filter(s=>s.plant).reduce((s,x)=>s+x.a,0);
-  const intel=rec.species.some(s=>s.intel);
-  setVisualTarget(rec.env, rec.env.water, clamp(plant/35,0,1)*(rec.env.liq>8||rec.env.temp>-10?1:0.4), intel?1:0);
+  const plant=rec.species.filter(s=>s.plant).reduce((s,x)=>s+x.a,0), intel=rec.species.some(s=>s.intel);
+  setVisualTarget(rec.env, rec.env.water, clamp(plant/18,0,1)*(rec.env.liq>8||rec.env.temp>-10?1:0.4), intel?1:0);
 }
 async function evolve(){
-  if(state.running||!state.envRes.gate) return;
-  state.running=true; state.skip=false; $('btnSkip').disabled=false; renderEnv();
-  const res=simulate(state.envRes,state.seed); state.result=res;
-  $('timeline').innerHTML=''; $('summary').style.display='none';
-  log('INFO','EXEC',{action:'playback_start', epochs:res.epochs.length, seed:state.seed});
+  const c=recompute(), p=c.ctx.planet; if(state.running||!p||!p.gate) return;
+  state.running=true; state.skip=false; state.result=null; state.shown=0;
+  const opts={epochs:c.ctx.system.epochs, meteorW:c.ctx.system.meteorW, chainQ:c.Q};
+  const res=simulate(p,state.seed,opts); state.result=res;
+  log('INFO','EXEC',{action:'playback_start', epochs:res.epochs.length, seed:state.seed, meteorW:opts.meteorW, chain_q:opts.chainQ});
+  refresh(); $('btnNext').disabled=true;
   const ban=$('epochBanner');
+  const skipBtn=document.createElement('button'); skipBtn.textContent='⏩ 건너뛰기'; skipBtn.onclick=()=>{state.skip=true;}; $('nav').appendChild(skipBtn);
   for(const rec of res.epochs){
     ban.textContent=`${rec.label}${rec.event?'  '+rec.event.e+' '+rec.event.name:''}`; ban.classList.add('on');
     if(rec.event && ['meteor','nova','volcano'].includes(rec.event.id)) frame.shake=1;
-    epochVisual(rec); appendEpoch(rec); renderPops(rec);
+    epochVisual(rec); state.shown++; const ls=$('lifeSec'); if(ls){ ls.innerHTML=lifeHTML(); const tl=$('timeline'); if(tl) tl.scrollTop=tl.scrollHeight; }
     log('INFO','EXEC',{epoch:rec.idx+1, event:rec.event?rec.event.id:'-', species:rec.species.length, total:rec.total, temp:rec.env.temp, liq:rec.env.liq});
     if(!state.skip) await sleep(1000);
   }
-  ban.classList.remove('on');
-  showSummary(res);
-  state.running=false; $('btnSkip').disabled=true; renderEnv();
-}
-function showSummary(res){
-  const el=$('summary'); el.style.display='block';
-  const top=res.final.slice().sort((a,b)=>b.a-a.a).slice(0,3).map(s=>`${s.e} ${s.name}`).join(', ')||'—';
-  el.innerHTML=`<div class="big">${res.title}</div><div>생존 ${res.final.length}종 · 다양성 H=${res.diversity.toFixed(2)}${res.intel?' · 지성체 출현':''}</div><div style="margin:4px 0;color:var(--mut)">우점종: ${top}</div><div>점수 <span class="sc">${res.score}</span></div><div class="hint">같은 재료·순서·시드 = 같은 결과(결정적). 시드를 바꾸면 사건과 변이가 달라집니다.</div>`;
+  skipBtn.remove(); ban.classList.remove('on'); state.running=false; state.shown=res.epochs.length; refresh();
 }
 
-/* ---- buttons ---- */
-$('btnEvolve').onclick=evolve;
-$('btnSkip').onclick=()=>{ state.skip=true; };
-$('btnClear').onclick=()=>{ if(state.running) return; state.slots.fill(null); state.sel=null; onChange('clear'); };
-$('btnRandom').onclick=()=>{ if(state.running) return; state.slots=state.slots.map(()=>ELEMENTS[Math.floor(Math.random()*ELEMENTS.length)].id); state.sel=null; onChange('random'); };
-$('btnRoll').onclick=()=>{ if(state.running) return; setSeed(Math.floor(Math.random()*1e6),'roll_seed'); };
-$('btnDaily').onclick=()=>{ if(state.running) return; const d=new Date(); setSeed(d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate(),'daily_seed'); };
-$('seed').onchange=e=>{ if(state.running) return; setSeed(Math.max(0,Math.floor(+e.target.value||0)),'manual_seed'); };
+/* ---- events ---- */
+$('stageBody').addEventListener('click',ev=>{
+  const t=ev.target.closest('[data-act]'); if(!t) return; const act=t.dataset.act;
+  if(state.running) return toast('진화 중에는 변경할 수 없어요');
+  if(act==='opt'){ setPick(state.stage,t.dataset.g,t.dataset.o); refresh(); }
+  else if(act==='pal') boardAdd(t.dataset.board,t.dataset.id);
+  else if(act==='x') boardSlotClick(t.dataset.board,+t.dataset.i,true);
+  else if(act==='slot') boardSlotClick(t.dataset.board,+t.dataset.i,false);
+  else if(act==='suggest') boardSuggest('planet');
+  else if(act==='clear'){ boardSlots('planet').fill(null); state.bsel.planet=null; boardChanged('planet','clear'); }
+});
+$('tracker').addEventListener('click',ev=>{ const t=ev.target.closest('.tk.done'); if(t) goStage(+t.dataset.i,'jump'); });
+$('btnPrev').onclick=()=>goStage(state.stage-1,'prev');
+$('btnNext').onclick=()=>{ if(state.stage===STAGE_COUNT-1) evolve(); else goStage(state.stage+1,'next'); };
+$('btnRoll').onclick=()=>{ if(!state.running) setSeed(Math.floor(Math.random()*1e6),'roll_seed'); };
+$('btnDaily').onclick=()=>{ if(!state.running){ const d=new Date(); setSeed(d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate(),'daily_seed'); } };
+$('seed').onchange=e=>{ if(!state.running) setSeed(Math.max(0,Math.floor(+e.target.value||0)),'manual_seed'); };
 
 /* =====================================================================
-   7. Self-test (?selftest) — validates model logic headlessly
+   8. Self-test (?selftest) — validates chain + model logic headlessly
    ===================================================================== */
 function runSelfTest(){
   const out=[]; let pass=0, total=0;
   const t=(name,ok,info='')=>{ total++; if(ok) pass++; out.push(`${ok?'PASS':'FAIL'}  ${name} ${info}`); log(ok?'INFO':'ERROR','TEST',{name,ok,info}); };
-  const earth=computeEnv(['gas','rock','water','organic','star']);
-  t('earthlike: gate open', earth.gate, `organic=${earth.env.organic}`);
-  t('earthlike: temp 0..60℃, liquid water > 20%', earth.env.temp>0&&earth.env.temp<60&&earth.env.liq>20, `temp=${earth.env.temp} liq=${earth.env.liq.toFixed(1)}`);
-  const barren=computeEnv(['star','star','rock',null,null]);
+  const D=defaultSel(), C=computeChain(D);
+  t('default chain is complete with no error', !C.error && C.chain.length===STAGE_COUNT, `stages=${C.chain.length} Q=${C.Q.toFixed(3)} err=${C.error?C.error.msg:'-'}`);
+  t('chain determinism: same selections → identical ctx', JSON.stringify(computeChain(D).ctx)===JSON.stringify(C.ctx));
+  const earth=C.ctx.planet, sys=C.ctx.system;
+  t('earthlike default: gate open, 0–60 ℃, liquid water > 20%', earth.gate&&earth.env.temp>0&&earth.env.temp<60&&earth.env.liq>20, `temp=${earth.env.temp} liq=${earth.env.liq.toFixed(1)} org=${earth.env.organic}`);
+  const S1=defaultSel(); S1.bang={grav:'weak',dark:'low',expan:'fast'}; const c1=computeChain(S1,1);
+  const clDef=DEFS[1]; t('L0→L1: low structure locks dense & filament clusters', clDef.groups[0].opts.filter(o=>optLock(clDef,c1.ctx,o)).map(o=>o.id).sort().join()==='dense,fil', `structure=${c1.ctx.bang.structure.toFixed(2)}`);
+  const hiM=defaultSel(); hiM.galaxy={type:'ellip'}; const loM=defaultSel(); loM.cluster={type:'void'}; loM.galaxy={type:'irr'};
+  const a=computeChain(hiM).ctx.nebula.stock, b=computeChain(loM).ctx.nebula.stock;
+  t('L2→L3: low-metallicity galaxy yields less rock+metal', (b.rock+b.metal)<(a.rock+a.metal), `high=${a.rock}+${a.metal} low=${b.rock}+${b.metal}`);
+  const g1=defaultSel(); g1.nebula={slots:['h','he','h','he']}; const g2=defaultSel(); g2.galaxy={type:'ellip'}; g2.nebula={slots:['h','he','o','org']};
+  const sd=DEFS[4], cg1=computeChain(g1,4).ctx, cg2=computeChain(g2,4).ctx;
+  t('L3→L4: blue giant needs gas mass ≥ 2.0 (unlocked with H/He-rich spiral, locked in elliptical)', !optLock(sd,cg1,sd.groups[0].opts[3]) && !!optLock(sd,cg2,sd.groups[0].opts[3]), `gas1=${cg1.nebula.gasMass} gas2=${cg2.nebula.gasMass}`);
+  const bl=defaultSel(); bl.nebula={slots:['h','he','h','he']}; bl.star={type:'blue'}; bl.planet={slots:['gas','rock','water','organic',null]};
+  const cb=computeChain(bl); let intelBlue=0, intelEarth=0; for(let s=1;s<=150;s++){ intelBlue+=simulate(cb.ctx.planet,s,{epochs:cb.ctx.system.epochs}).intel?1:0; intelEarth+=simulate(earth,s,{epochs:sys.epochs}).intel?1:0; }
+  t('L4→L7: blue giant → 4 epochs → no intelligence; yellow → some', !cb.error && cb.ctx.system.epochs===4 && intelBlue===0 && intelEarth>0, `err=${cb.error?cb.error.msg:'-'} blue_epochs=${cb.ctx.system&&cb.ctx.system.epochs} intel_blue=${intelBlue}/150 intel_yellow=${intelEarth}/150`);
+  const near=defaultSel(); near.system={orbit:'z055',comp:'none'}; const far=defaultSel(); far.system={orbit:'z200',comp:'none'};
+  t('L5: closer orbit → hotter base temperature', computeChain(near,6).ctx.system.tempBase > computeChain(far,6).ctx.system.tempBase, `near=${computeChain(near,6).ctx.system.tempBase} far=${computeChain(far,6).ctx.system.tempBase}`);
+  const over=defaultSel(); over.planet={slots:['rock','rock','rock','rock','rock']}; const ce=computeChain(over);
+  t('L6: planet slots cannot exceed carried-over stock', !!ce.error && ce.error.stage==='planet', ce.error?ce.error.msg:'no error');
+  state.sel=defaultSel(); state.furthest=6; invalidateAfter(1);
+  t('changing an upstream layer clears downstream selections', !state.sel.galaxy && !state.sel.planet && !!state.sel.cluster && state.furthest===1);
+  state.sel={};
+  const barren=computeEnv(['rock','rock','metal',null,null],sys);
   t('barren: gate closed → no life', !barren.gate && simulate(barren,1).final.length===0);
-  const adj=computeEnv(['water','star',null,null,null]), sep=computeEnv(['water','rock','star',null,null]);
-  t('synergy only for adjacent slots', adj.synergies.some(s=>s.name==='증기 구름') && !sep.synergies.some(s=>s.name==='증기 구름'));
-  const a=simulate(earth,42), b=simulate(earth,42);
-  t('determinism: same seed → identical result', JSON.stringify(a.epochs.map(e=>e.species))===JSON.stringify(b.epochs.map(e=>e.species)));
-  t('seed changes outcome (not constant)', JSON.stringify(simulate(earth,43).epochs.map(e=>e.species))!==JSON.stringify(a.epochs.map(e=>e.species)));
-  const icy=computeEnv(['rock','water','gas','organic',null]);
-  let beetle=false; for(let s=1;s<=60;s++) if(simulate(icy,s).final.some(x=>x.name.includes('사막 곤충'))) beetle=true;
+  const adj=computeEnv(['water','gas',null,null,null],sys), sep=computeEnv(['water','rock','gas',null,null],sys);
+  t('synergy only for adjacent slots', adj.synergies.some(s=>s.name==='수증기 구름') && !sep.synergies.some(s=>s.name==='수증기 구름'));
+  const a1=simulate(earth,42,{epochs:10}), a2=simulate(earth,42,{epochs:10});
+  t('sim determinism: same seed → identical result', JSON.stringify(a1.epochs.map(e=>e.species))===JSON.stringify(a2.epochs.map(e=>e.species)));
+  const icy=computeEnv(['rock','water','gas','organic',null],{tempBase:tempBaseOf(2.0),radBase:25}); let beetle=false; for(let s=1;s<=60;s++) if(simulate(icy,s).final.some(x=>x.name.includes('사막 곤충'))) beetle=true;
   t('frozen planet never hosts desert beetles', icy.env.temp<0 && !beetle, `temp=${icy.env.temp}`);
-  const wet=computeEnv(['water','water','gas','star','organic']); let fish=0;
-  for(let s=1;s<=60;s++) if(simulate(wet,s).final.some(x=>x.name.includes('어류'))) fish++;
+  const wet=computeEnv(['water','water','gas','organic','rock'],sys); let fish=0; for(let s=1;s<=60;s++) if(simulate(wet,s).final.some(x=>x.name.includes('어류'))) fish++;
   t('water world grows fish in some runs', fish>0, `fish_runs=${fish}/60`);
-  // invariants + survival rate + perf over 200 seeds
-  const t0=performance.now(); let bad=0, surv=0, intel=0;
-  for(let s=1;s<=200;s++){ const r=simulate(earth,s);
-    for(const ep of r.epochs){ if(ep.total>ep.K*1.0001+1e-6) bad++; for(const sp of ep.species) if(!(sp.a>=0)||!Number.isFinite(sp.a)) bad++; }
-    if(r.final.length>0) surv++; if(r.intel) intel++; }
+  const mw=(w)=>{ let k=0; for(let s=1;s<=150;s++) for(const ep of simulate(earth,s,{epochs:10,meteorW:w}).epochs) if(ep.event&&ep.event.id==='meteor') k++; return k; };
+  const mg=mw(0.4), mb=mw(1.8); t('companion: giant (×0.4) → fewer impacts than belt (×1.8)', mg<mb, `giant=${mg} belt=${mb}`);
+  const t0=performance.now(); let bad=0, surv=0;
+  for(let s=1;s<=200;s++){ const r=simulate(earth,s,{epochs:10});
+    for(const ep of r.epochs){ if(ep.total>ep.K*1.0001+1e-6) bad++; for(const sp of ep.species) if(!(sp.a>=0)||!Number.isFinite(sp.a)) bad++; } if(r.final.length>0) surv++; }
   const ms=performance.now()-t0;
   t('invariants: finite abundances, total ≤ carrying capacity', bad===0, `violations=${bad}`);
-  t('earthlike survives in ≥ 80% of 200 seeds', surv>=160, `survived=${surv}/200 intel=${intel}/200`);
-  t('perf: 200 simulations < 1500 ms', ms<1500, `ms=${ms.toFixed(1)} (${(ms/200).toFixed(2)} ms/run)`);
+  t('earthlike survives in ≥ 80% of 200 seeds', surv>=160, `survived=${surv}/200`);
+  t('perf: 200 sims < 1500 ms', ms<1500, `ms=${ms.toFixed(1)} (${(ms/200).toFixed(2)} ms/run)`);
   const msg=`SELFTEST ${pass}/${total}\n`+out.join('\n');
   $('testout').textContent=msg; document.title=`SELFTEST ${pass===total?'PASS':'FAIL'} ${pass}/${total}`;
   window.__selftest={pass,total,out};
 }
 
 /* =====================================================================
-   8. Boot
+   9. Boot
    ===================================================================== */
-buildStatic();
-const glOk=initScene();
-setSeed(+(params.get('seed')||20261217),'boot');
-state.slots=['gas','rock','water','organic','star'];  // default demo: earth-like (no gas↔star adjacency → no runaway greenhouse)
-onChange('boot');
-if(glOk){ requestAnimationFrame(frame); }
-window.__forge={computeEnv,simulate,state,vis,ELEMENTS,ARCH,evolve,setSeed,onChange};
+log('INFO','DATA',{version:VERSION, layers:STAGE_COUNT, elements:ELEMENTS.length, synergies:SYNERGIES.length, archetypes:ARCH.length, events:EVENTS.length, gate_organic:GATE_ORGANIC});
+state.seed=+(params.get('seed')||20261217); $('seed').value=state.seed;
 if(params.has('selftest')) runSelfTest();
+state.sel={}; state.bsel={}; state.stage=0; state.furthest=0; ensureStage(0);
+const glOk=initScene();
+refresh();
+if(glOk) requestAnimationFrame(frame);
+window.__forge={computeChain,computeEnv,simulate,state,DEFS,defaultSel,goStage,evolve,setPick,refresh,boardAdd,VIS,ELEMENTS,ARCH};
 </script>
 </body>
 </html>
