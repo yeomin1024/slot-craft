@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>창조주의 연구소 — Planet Forge</title>
+<meta name="claude:search" content="우주 재료를 슬롯에 조합해 3D 행성을 만들고, 그 환경에서 생명체가 진화하는 과정을 지켜보는 창조 시뮬레이션 프로토타입. 행성은 드래그로 돌려 볼 수 있고 바다, 얼음, 사막, 구름이 조합에 따라 변한다. 인접 슬롯 시너지와 소행성 충돌 같은 사건, 점수가 있다. 스포어와 발라트로를 섞은 갓 게임, 행성 빌더라고도 부를 수 있다.">
 <!--
-  VERSION: v0.1.1 — 2026-12-17 — envFit uses mean+worst-case z² (lethal factors no longer averaged away); sapient niche/gate eased; default demo layout fixed. (v0.1.0: initial 3D planet + life sim)
+  VERSION: v0.1.2 — 2026-12-17 — added claude:search meta for artifact publishing. (v0.1.1: envFit uses mean+worst-case z² (lethal factors no longer averaged away); sapient niche/gate eased; default demo layout fixed. (v0.1.0: initial 3D planet + life sim)
   See creator/CHANGELOG.md. Research/educational game prototype; the "science" is a game model, not real astrophysics.
   Run:  cd creator && python3 -m http.server 8000   →  http://localhost:8000/   (ES modules need http://, not file://)
   Debug: ?log=debug  (verbose log)   ?selftest  (run assertions)   ?seed=1234
@@ -135,7 +136,7 @@ summary{cursor:pointer;color:var(--mut);font-size:12px}
 <script type="module">
 import * as THREE from 'three';
 
-const VERSION = 'v0.1.1';
+const VERSION = 'v0.1.2';
 
 /* =====================================================================
    0. Logger — format: [STAGE] [HH:MM:SS.mmm] key=value ...

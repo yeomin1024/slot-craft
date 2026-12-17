@@ -2,6 +2,9 @@
 
 Separate from the root `CHANGELOG.md` (Slot Craft). Research/educational game prototype — the "science" is a game model.
 
+## v0.1.2 — 2026-12-17
+Starting version: v0.1.1 → v0.1.2. Header/meta only: added `<meta name="claude:search">` for artifact publishing (`index.html` `<head>`); no logic change.
+
 ## v0.1.1 — 2026-12-17
 Starting version: v0.1.0 → v0.1.1. Found by the first `?selftest` run (10/11 → 11/11).
 
