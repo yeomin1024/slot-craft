@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>슬롯 크래프트</title>
-<meta name="claude:search" content="슬롯머신으로 광석과 가스를 뽑아 포탑과 유닛을 만드는 턴제 전략 게임 테스트 버전. 정비 페이즈에 기지를 꾸미고 행동 페이즈에 길목을 골라 중간 점령지나 적 기지로 부대를 보낸다. 발라트로 같은 칩과 카드 느낌의 UI이며, 클래시 오브 클랜식 기지 배치와 슬롯 로그라이트를 섞은 게임이다.">
+<meta name="claude:search" content="슬롯머신으로 돈을 벌고 병영 슬롯으로 유닛을 뽑아 기지를 지키는 턴제 전략 디펜스 게임 테스트 버전. 정비 페이즈에 타워와 병영을 짓고 상점에서 아이템을 사며, 매 턴 적의 습격을 실시간 전투에서 유닛을 직접 배치해 막는다. 발라트로 같은 칩과 카드 느낌의 UI에 클래시 오브 클랜식 기지와 디펜스 전투를 섞었다.">
 <style>
 /* ===== Design tokens =====
-   Layout: 3 columns (status | tabs + map/base + slot hand | shop/squads), Balatro-like felt table. */
+   Layout: 3 columns (status | tabs + map/base + slot hand | shop/squads), Balatro-like felt table; battle is a full-screen canvas overlay. */
 :root{
   --felt:#0f3d36; --felt2:#0a2a26; --panel:#1b2a2c; --panel2:#243639; --edge:#091213;
   --ink:#f4efe3; --mut:#8fa8a4; --red:#e8473f; --blue:#3a8fe8; --gold:#ffc83d; --green:#3fbf7f; --orange:#f08a2b;
@@ -25,9 +25,10 @@ body{
   animation:swirl 60s linear infinite; background-size:100% 100%,160% 160%;
 }
 @keyframes swirl{to{background-position:0 0,160px 160px}}
-body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.10) 0 1px,transparent 1px 3px);mix-blend-mode:multiply;z-index:50}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.10) 0 1px,transparent 1px 3px);mix-blend-mode:multiply;z-index:150}
 button{font-family:inherit;cursor:pointer}
-#app{height:100%;display:grid;grid-template-columns:250px minmax(0,1fr) 330px;gap:10px;padding:10px}
+img.u{display:inline-block;vertical-align:middle;image-rendering:auto}
+#app{height:100%;display:grid;grid-template-columns:250px minmax(0,1fr) 340px;gap:10px;padding:10px}
 .panel{background:var(--panel);border:3px solid var(--edge);border-radius:12px;box-shadow:0 5px 0 #000a;padding:10px;min-height:0}
 #side{display:flex;flex-direction:column;gap:8px;overflow:auto}
 #main{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0}
@@ -35,43 +36,44 @@ button{font-family:inherit;cursor:pointer}
 #panel{overflow:auto}
 .logo{font-weight:900;letter-spacing:.06em;font-size:22px;color:var(--gold);text-shadow:0 3px 0 #000a;line-height:1}
 .logo small{display:block;font:11px var(--mono);color:var(--mut);letter-spacing:0;margin-top:4px}
-.phase{border-radius:10px;border:3px solid var(--edge);padding:10px;text-align:center;box-shadow:0 4px 0 #000a}
+.phase{border-radius:10px;border:3px solid var(--edge);padding:8px;text-align:center;box-shadow:0 4px 0 #000a}
 .phase.maint{background:var(--blue)} .phase.action{background:var(--red)} .phase.enemy{background:#6b4a8f} .phase.over{background:#444}
-.phase b{display:block;font-size:20px;text-shadow:0 2px 0 #0006}
+.phase b{display:block;font-size:19px;text-shadow:0 2px 0 #0006}
 .phase span{font:12px var(--mono);opacity:.9}
 .chips{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.chip{background:var(--edge);border-radius:8px;padding:6px 8px;font:700 12px var(--mono);color:var(--mut)}
+.chip{background:var(--edge);border-radius:8px;padding:5px 8px;font:700 12px var(--mono);color:var(--mut)}
 .chip b{display:block;font-size:20px;color:var(--ink)}
-.chip.ore b{color:#7cc4ff} .chip.gas b{color:#7dffb2}
+.chip.ore b{color:#ffd96a} .chip.gas b{color:#7dffb2}
 .chip i{font-style:normal;color:var(--gold);font-size:11px}
-.bar{height:14px;border-radius:7px;background:var(--edge);overflow:hidden;border:2px solid var(--edge)}
-.bar>div{height:100%;transition:width .4s}
+.bar{height:12px;border-radius:7px;background:var(--edge);overflow:hidden;border:2px solid var(--edge)}
+.bar>div{height:100%;transition:width .3s}
 .lbl{font:700 11px var(--mono);color:var(--mut);display:flex;justify-content:space-between;margin:2px 0}
 .btn{border:3px solid var(--edge);border-bottom-width:6px;border-radius:10px;padding:8px 12px;font-weight:900;color:#fff;text-shadow:0 2px 0 #0005;background:var(--blue);font-size:14px}
 .btn:active:not(:disabled){transform:translateY(3px);border-bottom-width:3px}
 .btn.red{background:var(--red)} .btn.gold{background:var(--gold);color:#3a2a00;text-shadow:none} .btn.green{background:var(--green)} .btn.gray{background:#4a5a5c} .btn.orange{background:var(--orange)}
 .btn:disabled{filter:grayscale(1) brightness(.6);cursor:not-allowed}
-.btn.big{width:100%;padding:12px;font-size:16px}
+.btn.big{width:100%;padding:11px;font-size:16px}
 .btn.sm{padding:4px 8px;font-size:12px;border-bottom-width:4px}
-.feed{flex:1;min-height:80px;overflow:auto;font:12px/1.5 var(--mono);color:var(--mut);background:var(--edge);border-radius:8px;padding:6px}
+.feed{flex:1;min-height:70px;overflow:auto;font:12px/1.5 var(--mono);color:var(--mut);background:var(--edge);border-radius:8px;padding:6px}
 .feed div.me{color:#9fd0ff}.feed div.en{color:#ff9d97}.feed div.gold{color:var(--gold)}
 .tabs{display:flex;gap:6px}
 .tab{flex:0 0 auto;padding:8px 14px;border-radius:10px 10px 0 0;border:3px solid var(--edge);border-bottom:none;background:var(--panel2);color:var(--mut);font-weight:900}
 .tab.on{background:var(--orange);color:#fff}
 h3{margin:0 0 6px;font-size:13px;color:var(--gold);letter-spacing:.05em}
-/* ---- base grid ---- */
+.wavebox{background:#3b1a1a;border:2px solid var(--edge);border-radius:8px;padding:6px;font-size:12px}
+.wavebox b{color:#ff9d97}
+/* ---- base grid (9x12) ---- */
 .basewrap{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
-.grid{display:grid;grid-template-columns:repeat(7,54px);gap:3px;padding:8px;background:#122021;border-radius:10px;border:3px solid var(--edge)}
-.cell{width:54px;height:54px;border-radius:7px;border:2px solid #0006;background:#2d4a3a;font-size:26px;display:flex;align-items:center;justify-content:center;position:relative;padding:0;color:#fff}
-.cell:nth-child(2n){background:#2a4535}
-.cell.rock{background:#3a3a3a}
+.grid{display:grid;grid-template-columns:repeat(9,36px);gap:2px;padding:6px;background:#122021;border-radius:10px;border:3px solid var(--edge)}
+.cell{width:36px;height:36px;border-radius:5px;border:1px solid #0006;background:#34553f;font-size:18px;display:flex;align-items:center;justify-content:center;position:relative;padding:0;color:#fff}
+.cell:nth-child(2n){background:#315039}
+.cell.spawn{background:#5a3434;background-image:repeating-linear-gradient(45deg,#0000 0 6px,#0003 6px 12px)}
+.cell.rock{background:#555}
 .cell.hq{background:#6a5a1e}
 .cell.sel{outline:3px solid var(--gold)}
 .cell.tool:hover{outline:3px dashed #fff8}
-.cell .lv{position:absolute;right:2px;bottom:0;font:900 11px var(--mono);color:var(--gold);text-shadow:0 1px 0 #000}
-.cell.guard{box-shadow:inset 0 0 0 3px var(--me)}
+.cell .lv{position:absolute;right:1px;bottom:-1px;font:900 10px var(--mono);color:var(--gold);text-shadow:0 1px 0 #000}
 .info{font-size:13px;color:var(--mut);width:250px}
-.info b{color:var(--ink)}
 .kv{display:flex;justify-content:space-between;font:12px var(--mono);padding:2px 0}
 /* ---- map ---- */
 .map{position:relative;height:100%;min-height:440px}
@@ -81,18 +83,18 @@ h3{margin:0 0 6px;font-size:13px;color:var(--gold);letter-spacing:.05em}
 .mbase{position:absolute;left:50%;transform:translateX(-50%);width:200px;text-align:center;border-radius:12px;border:3px solid var(--edge);padding:8px;box-shadow:0 5px 0 #000a}
 .mbase.en{top:10px;background:#5a2321}.mbase.me{bottom:10px;background:#1f3c63}
 .mbase b{font-size:16px}
-.node{position:absolute;top:50%;transform:translate(-50%,-50%);width:160px;border-radius:12px;border:4px solid var(--edge);background:var(--panel2);padding:8px;text-align:center;box-shadow:0 5px 0 #000a;cursor:pointer}
-.node.me{border-color:var(--me)} .node.en{border-color:var(--en)} .node.lane-on{outline:3px solid var(--gold)}
-.node .ic{font-size:30px}
+.node{position:absolute;top:50%;transform:translate(-50%,-50%);width:170px;border-radius:12px;border:4px solid var(--edge);background:var(--panel2);padding:8px;text-align:center;box-shadow:0 5px 0 #000a;cursor:pointer}
+.node.me{border-color:var(--me)} .node.lane-on{outline:3px solid var(--gold)}
+.node .ic{font-size:28px}
 .node .own{font:700 11px var(--mono);color:var(--mut)}
 .node .yl{font:11px var(--mono);color:var(--gold)}
-.units{font-size:13px;min-height:20px}
-.units .m{color:#9fd0ff}.units .e{color:#ff9d97}
+.units{font-size:12px;min-height:20px}
 /* ---- slots (hand) ---- */
-#slots{display:flex;gap:10px;align-items:flex-end;justify-content:center;flex-wrap:wrap;padding:8px 10px 12px;min-height:200px}
-.slot{width:128px;background:#f1ead6;color:#2a2418;border-radius:12px;border:3px solid var(--edge);box-shadow:0 6px 0 #000a;padding:6px;text-align:center;transform:rotate(var(--tilt,0deg));transition:transform .15s}
+#slots{display:flex;gap:10px;align-items:flex-end;justify-content:center;flex-wrap:wrap;padding:8px 10px 12px;min-height:196px;overflow-x:auto}
+.slot{width:124px;background:#f1ead6;color:#2a2418;border-radius:12px;border:3px solid var(--edge);box-shadow:0 6px 0 #000a;padding:6px;text-align:center;transform:rotate(var(--tilt,0deg));transition:transform .15s;flex:0 0 auto}
 .slot:hover{transform:translateY(-8px) rotate(0)}
 .slot.gas{background:#d9f3e2}
+.slot.bar2{background:#e7d6ea}
 .slot.done{filter:saturate(.4) brightness(.85)}
 .slot .tag{font:700 10px var(--mono);color:#6b604a;height:13px}
 .reel{height:64px;background:#1a1a1a;color:#fff;border-radius:8px;overflow:hidden;display:flex;flex-direction:column;justify-content:center;border:2px solid #000;margin:3px 0;font-family:var(--mono)}
@@ -100,6 +102,8 @@ h3{margin:0 0 6px;font-size:13px;color:var(--gold);letter-spacing:.05em}
 .reel .a,.reel .c{font-size:13px;color:#777}
 .reel .b{font-size:28px;font-weight:900;color:var(--gold)}
 .slot.spin .b{color:#fff;filter:blur(.6px)}
+.reel.units{flex-direction:row;align-items:center;justify-content:center;gap:2px}
+.reel.units img{opacity:.35}.reel.units img.mid{opacity:1;transform:scale(1.15)}
 .slot .rng{font:700 11px var(--mono)}
 .pips{display:flex;gap:2px;justify-content:center;margin:3px 0}
 .pips i{width:8px;height:8px;border-radius:2px;background:#bbb;display:block}.pips i.on{background:var(--orange)}
@@ -110,7 +114,7 @@ h3{margin:0 0 6px;font-size:13px;color:var(--gold);letter-spacing:.05em}
 .stab.on{background:var(--blue);color:#fff}
 .item{background:var(--panel2);border:2px solid var(--edge);border-radius:10px;padding:8px;margin-bottom:6px;display:flex;gap:8px;align-items:center}
 .item.sel{outline:3px solid var(--gold)}
-.item .ic{font-size:26px;width:34px;text-align:center}
+.item .ic{font-size:26px;width:36px;text-align:center}
 .item .tx{flex:1;min-width:0;font-size:12px}
 .item .tx b{font-size:13px}
 .item .tx small{display:block;color:var(--mut);font-family:var(--mono)}
@@ -124,29 +128,45 @@ h3{margin:0 0 6px;font-size:13px;color:var(--gold);letter-spacing:.05em}
 .lanes{display:flex;gap:4px;margin:6px 0;flex-wrap:wrap}
 .lanes button{flex:1;min-width:48px;padding:4px;border-radius:7px;border:2px solid var(--edge);background:var(--edge);color:#fff;font-weight:800;font-size:12px}
 .lanes button.on{background:var(--gold);color:#3a2a00}
+.gb{display:inline-block;font:900 10px var(--mono);padding:1px 5px;border-radius:5px;color:#111;margin-right:4px}
 /* ---- modal ---- */
-.modal-back{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:100;padding:12px}
-.modal{background:var(--panel);border:4px solid var(--edge);border-radius:16px;box-shadow:0 8px 0 #000a;padding:16px;max-width:520px;width:100%;max-height:92vh;overflow:auto}
+.modal-back{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:200;padding:12px}
+.modal{background:var(--panel);border:4px solid var(--edge);border-radius:16px;box-shadow:0 8px 0 #000a;padding:16px;max-width:540px;width:100%;max-height:92vh;overflow:auto}
 .modal h2{margin:0 0 8px;font-size:20px;color:var(--gold)}
 .mbody{font-size:14px;line-height:1.55}
 .mbtns{display:flex;gap:8px;margin-top:12px;justify-content:flex-end;flex-wrap:wrap}
-.vs{display:flex;align-items:center;justify-content:space-around;margin:8px 0;font-family:var(--mono)}
-.vs .s{padding:8px 14px;border-radius:10px;text-align:center;border:3px solid var(--edge)}
+.vs{display:flex;align-items:center;justify-content:space-around;margin:8px 0;font-family:var(--mono);gap:6px}
+.vs .s{padding:8px 12px;border-radius:10px;text-align:center;border:3px solid var(--edge);font-size:12px}
 .vs .s b{display:block;font-size:24px}
 .vs .s.me{background:#1f3c63}.vs .s.en{background:#5a2321}.vs .s.win{outline:3px solid var(--gold)}
 .vs .x{font-weight:900;color:var(--mut)}
 .modal label.ck{display:flex;gap:8px;align-items:center;background:var(--panel2);padding:6px 8px;border-radius:8px;margin:4px 0}
 .modal select,.modal input[type=text]{background:var(--edge);color:var(--ink);border:2px solid #000;border-radius:6px;padding:5px;font:inherit}
-#toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--red);color:#fff;font-weight:900;padding:8px 16px;border-radius:10px;border:3px solid var(--edge);z-index:200;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--red);color:#fff;font-weight:900;padding:8px 16px;border-radius:10px;border:3px solid var(--edge);z-index:300;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.show{opacity:1}
-#logdrawer{position:fixed;left:10px;right:10px;bottom:10px;height:38vh;background:#050b0cf0;border:3px solid var(--edge);border-radius:12px;z-index:90;display:none;flex-direction:column;padding:8px}
+#logdrawer{position:fixed;left:10px;right:10px;bottom:10px;height:38vh;background:#050b0cf0;border:3px solid var(--edge);border-radius:12px;z-index:190;display:none;flex-direction:column;padding:8px}
 #logdrawer.open{display:flex}
 #logdrawer pre{flex:1;margin:0;overflow:auto;font:11px/1.45 var(--mono);color:#9fe0c0;white-space:pre-wrap}
+/* ---- battle overlay ---- */
+#battle{position:fixed;inset:0;background:#000c;z-index:100;display:none;align-items:center;justify-content:center}
+#battle.on{display:flex}
+.bwrap{display:flex;gap:10px;background:var(--panel);border:4px solid var(--edge);border-radius:14px;padding:10px;max-height:99vh;max-width:99vw}
+#bc{border-radius:8px;border:3px solid var(--edge);cursor:crosshair;display:block}
+.bside{width:270px;display:flex;flex-direction:column;gap:8px;overflow:auto}
+.bside .hud{font:12px var(--mono);background:var(--edge);border-radius:8px;padding:6px}
+.tray{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.tcard{background:var(--panel2);border:3px solid var(--edge);border-radius:10px;padding:4px;text-align:center;color:var(--ink);font:700 11px var(--mono);position:relative}
+.tcard.sel{outline:3px solid var(--gold);background:#3a4a2a}
+.tcard:disabled{opacity:.35}
+.tcard .n{position:absolute;right:3px;top:1px;color:var(--gold)}
+.speed{display:flex;gap:6px}
+.cdbar{height:6px;background:var(--edge);border-radius:3px;overflow:hidden}.cdbar>div{height:100%;background:var(--gold)}
 .dim{opacity:.55}
 @media (max-width:1100px){
   body{overflow:auto}
   #app{grid-template-columns:1fr;height:auto}
   #view{min-height:520px}
+  .bwrap{flex-direction:column;overflow:auto}.bside{width:auto}
 }
 @media (prefers-reduced-motion:reduce){body{animation:none}.slot{transition:none}}
 </style>
@@ -161,6 +181,7 @@ h3{margin:0 0 6px;font-size:13px;color:var(--gold);letter-spacing:.05em}
   </main>
   <aside id="panel" class="panel"></aside>
 </div>
+<div id="battle"><div class="bwrap"><canvas id="bc"></canvas><div class="bside" id="bside"></div></div></div>
 <div id="modal-root"></div>
 <div id="toast"></div>
 <div id="logdrawer"><div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
@@ -171,22 +192,25 @@ h3{margin:0 0 6px;font-size:13px;color:var(--gold);letter-spacing:.05em}
 <script>
 /* =====================================================================
    SLOT CRAFT — web test build (research/educational game prototype)
-   VERSION: v0.1.0 — 2026-12-17 — initial playable prototype
+   VERSION: v0.2.1 — 2026-12-17 — fix base grid clipping, steeper late-game wave growth
    ---------------------------------------------------------------------
    CHANGELOG
-   v0.1.0 | 2026-12-17 | Initial version.
-     - Logger (Logger / L): [STAGE] [ISO-TIME] k=v format, DEBUG/INFO/WARN, ?log=debug
-     - RNG (mulberry32): seeded + logged, ?seed=N for reproducible runs
-     - Slots (rollSlot/spinSlot/upgrade*): ore 50~100 step 10, range/slot/gas upgrades
-     - Base grid (buildAt/placeGuard), unit production + upgrades
-     - Map with N farm nodes (default 3), lanes, squads (dispatch)
-     - Maintenance phase -> Action phase -> enemy turn (enemyMaintenance/enemyAction)
-     - Encounter choice (fight/retreat), recall-to-defend, placeholder auto battle (runBattle)
-     - Node -> base conversion (+1 slot)
-     - selfTest(): URL ?selftest or window.__game.selfTest()
+   v0.2.1 | 2026-12-17 | waveBudget(): added quadratic term (+0.04*n^2) so late waves outgrow a maxed army; base grid cells 40px -> 36px so HQ row is not clipped
+   v0.2.0 | 2026-12-17
+     - CFG: start money 100, base money slot 100~200, tower 40, barracks 50 (+10 per spin)
+     - KINDS / unitSvg: 10 units, grades F..B (melee + ranged), drawn as SVG so they stand out from terrain
+     - Barracks building = unit slot (spinBarracks / rollKind / gradeWeights); units persist until killed
+     - ITEMS / shop / inventory / relics (genShop, buyItem, useItem): slot, upgrade, battle helpers
+     - Enemy: no slots; wave budget by difficulty and turn (waveBudget / makeForce); attacks base EVERY turn
+     - Kill rewards + loot (onKill / rollLoot)
+     - Real-time base battle on canvas (bStart / bStep / unitAI / towerAI / buildFlow / bDraw);
+       HQ at bottom-center, units deployed DURING battle by selecting + clicking the field
+     - Expedition (nodes / lanes / recall / encounter) kept; expedition fights are still result-only (autoBattle)
+     - selfTest rewritten (incl. headless battle)
+   v0.1.0 | 2026-12-17 | Initial prototype (ore/gas, 7x7 grid, result-only combat)
    ===================================================================== */
 'use strict';
-const VERSION='v0.1.0';
+const VERSION='v0.2.1';
 
 /* ---------- Logger ---------- */
 const LV={DEBUG:10,INFO:20,WARN:30,ERROR:40};
@@ -196,7 +220,7 @@ const Logger=(()=>{
   const fmt=(stage,kv)=>`[${stage}] [${new Date().toISOString()}] `+Object.entries(kv||{}).map(([k,v])=>`${k}=${v!==null&&typeof v==='object'?JSON.stringify(v):v}`).join(' ');
   const emit=(n,stage,kv)=>{
     if(LV[n]<level)return;
-    const line=`${n} ${fmt(stage,kv)}`; buf.push(line); if(buf.length>800)buf.shift();
+    const line=`${n} ${fmt(stage,kv)}`; buf.push(line); if(buf.length>900)buf.shift();
     (n==='WARN'?console.warn:n==='ERROR'?console.error:console.log)(line); sink&&sink(buf);
   };
   return {debug:(s,k)=>emit('DEBUG',s,k),info:(s,k)=>emit('INFO',s,k),warn:(s,k)=>emit('WARN',s,k),error:(s,k)=>emit('ERROR',s,k),
@@ -204,7 +228,7 @@ const Logger=(()=>{
 })();
 const L=Logger;
 
-/* ---------- RNG (seeded; visual-only effects use Math.random so the seed stays reproducible) ---------- */
+/* ---------- RNG (seeded; purely visual effects use Math.random so the seed stays reproducible) ---------- */
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 let rnd=mulberry32(1);
 const rint=(a,b)=>a+Math.floor(rnd()*(b-a+1));
@@ -216,38 +240,72 @@ const $=s=>document.querySelector(s);
 
 /* ---------- Config / catalog ---------- */
 const CFG={
-  grid:7,startOre:150,baseHp:100,maxHomeSlots:5,unitCap:30,convertCost:120,slotMaxLvl:5,
-  nodeBaseDefMult:1.3,
+  W:9,H:12,startOre:100,baseHp:150,enemyHp:80,maxHomeSlots:4,unitCap:40,convertCost:100,slotMaxLvl:5,
+  barracksMax:3,barracksCost:50,spinCost:10,towerCost:40,wallCost:10,deployCd:.6,invCap:6,relicCap:5,shopSize:4,rerollCost:15,
+  turnHeal:8,
   diffs:{
-    easy:{name:'쉬움',income:.8,build:.7,sendMin:5,aggr:.9},
-    normal:{name:'보통',income:1,build:1,sendMin:4,aggr:1},
-    hard:{name:'어려움',income:1.3,build:1.3,sendMin:3,aggr:1.15}
+    easy:{name:'쉬움',base:14,growth:.22,stat:.03,gb:0,nodeMul:.9},
+    normal:{name:'보통',base:20,growth:.30,stat:.04,gb:0,nodeMul:1.1},
+    hard:{name:'어려움',base:26,growth:.38,stat:.05,gb:1,nodeMul:1.3}
   }
 };
-const UNITS={
-  marine:{name:'해병',icon:'🪖',cost:{ore:40},pow:10,desc:'기본 보병'},
-  raider:{name:'돌격병',icon:'⚔️',cost:{ore:50,gas:20},pow:18,desc:'가스 필요. 높은 공격력'},
-  siege:{name:'공성차',icon:'🚜',cost:{ore:70,gas:40},pow:22,siegeMult:1.5,desc:'기지 습격 시 전력 ×1.5'}
+const GRADES=['F','E','D','C','B'];
+const GCOL={F:'#9aa5a6',E:'#5fbf6a',D:'#4a9ae8',C:'#a35be0',B:'#f5a623'};
+/* hp / atk / rng(cells) / spd(cells/s) / cd(s between attacks) / val(enemy budget & kill reward basis) */
+const KINDS={
+  f_sword:{name:'병사',g:0,role:'근접',hp:40,atk:6,rng:1.0,spd:1.4,cd:1.0,val:6,w:'sword'},
+  f_bow:{name:'궁수',g:0,role:'원거리',hp:25,atk:5,rng:4,spd:1.2,cd:1.1,val:7,w:'bow'},
+  e_spear:{name:'창병',g:1,role:'근접',hp:70,atk:9,rng:1.4,spd:1.4,cd:1.0,val:12,w:'spear'},
+  e_xbow:{name:'석궁병',g:1,role:'원거리',hp:40,atk:10,rng:4.5,spd:1.2,cd:1.2,val:13,w:'xbow'},
+  d_knight:{name:'기사',g:2,role:'근접',hp:130,atk:15,rng:1.1,spd:1.6,cd:.9,val:22,w:'sword2'},
+  d_mage:{name:'마법사',g:2,role:'원거리',hp:55,atk:20,rng:4,spd:1.1,cd:1.5,val:24,w:'staff',splash:1.1},
+  c_heavy:{name:'중갑병',g:3,role:'근접',hp:260,atk:20,rng:1.1,spd:1.2,cd:1.0,val:40,w:'hammer'},
+  c_sniper:{name:'저격수',g:3,role:'원거리',hp:70,atk:45,rng:6,spd:1.1,cd:2.0,val:42,w:'rifle'},
+  b_champ:{name:'투사',g:4,role:'근접',hp:420,atk:40,rng:1.2,spd:1.7,cd:.8,val:80,w:'axe'},
+  b_arch:{name:'대마법사',g:4,role:'원거리',hp:110,atk:55,rng:5,spd:1.1,cd:1.6,val:85,w:'orb',splash:1.6}
 };
+const KIDS=Object.keys(KINDS);
+const BYG=GRADES.map((_,g)=>KIDS.filter(k=>KINDS[k].g===g));
+const TOWER={hp:90,atk:9,rng:4.5,cd:.8};
 const BLD={
-  gun:{name:'기관포탑',icon:'🔫',cost:{ore:60},pow:12,desc:'기본 방어 타워'},
-  laser:{name:'레이저탑',icon:'⚡',cost:{ore:50,gas:40},pow:24,desc:'가스 필요. 강력한 타워'},
-  wall:{name:'벽',icon:'🧱',cost:{ore:15},wall:true,desc:'지형. 벽 1개당 기지 방어 +3% (최대 +60%)'}
+  tower:{name:'타워',icon:'🔫',cost:{ore:CFG.towerCost},desc:'자동 공격 방어 타워 (사거리 4.5)'},
+  wall:{name:'벽',icon:'🧱',cost:{ore:CFG.wallCost},desc:'적의 길을 막고 시간을 번다 (HP 120)'},
+  barracks:{name:'병영',icon:'⛺',cost:{ore:CFG.barracksCost},desc:`유닛 소환 슬롯. 소환 1회 ⛏${CFG.spinCost}`}
 };
-const RES={ore:{icon:'⛏',name:'광석'},gas:{icon:'⛽',name:'가스'}};
+const RES={ore:{icon:'💰',name:'원'},gas:{icon:'⛽',name:'가스'}};
+/* Items: relic = passive (max 5), use = consumable (max 6) */
+const ITEMS={
+  dice:{name:'행운의 주사위',icon:'🎲',t:'relic',cost:60,desc:'슬롯 결과 +20'},
+  pickaxe:{name:'황금 곡괭이',icon:'⛏️',t:'relic',cost:80,desc:'슬롯 수입 +15%'},
+  coupon:{name:'병영 할인권',icon:'🎟️',t:'relic',cost:50,desc:'병영 소환 비용 -4'},
+  seal:{name:'병영 인장',icon:'🔱',t:'relic',cost:90,desc:'병영 상위 등급 확률 증가'},
+  drum:{name:'전투 북',icon:'🥁',t:'relic',cost:70,desc:'내 유닛 공격력 +15%'},
+  shield:{name:'강철 방벽',icon:'🛡️',t:'relic',cost:60,desc:'내 건물 HP +30%'},
+  magnet:{name:'전리품 자석',icon:'🧲',t:'relic',cost:70,desc:'처치 보상 +50%, 전리품 확률 +10%p'},
+  hammer:{name:'강화 쿠폰',icon:'🔨',t:'relic',cost:50,desc:'유닛/병영/타워 강화 비용 -25%'},
+  heart:{name:'수호 부적',icon:'💗',t:'relic',cost:60,desc:'매 턴 시작 시 기지 HP +10'},
+  reroll:{name:'슬롯 충전권',icon:'🔄',t:'use',cost:50,where:'maint',desc:'이미 돌린 돈 슬롯을 모두 다시 돌릴 수 있다'},
+  freespin:{name:'무료 소집령',icon:'📣',t:'use',cost:40,where:'maint',desc:'병영 소환 3회 무료'},
+  repair:{name:'수리 키트',icon:'🧰',t:'use',cost:35,where:'any',desc:'기지 HP +40'},
+  bomb:{name:'폭탄',icon:'💣',t:'use',cost:35,where:'battle',desc:'전투 중 클릭한 곳에 폭발 (피해 120, 반경 2)'},
+  potion:{name:'치유 물약',icon:'🧪',t:'use',cost:30,where:'battle',desc:'전투 중 내 유닛 전원 HP 60% 회복'},
+  freeze:{name:'빙결탄',icon:'🧊',t:'use',cost:40,where:'battle',desc:'전투 중 적 전원 4초 동결'},
+  rage:{name:'전투 함성',icon:'📯',t:'use',cost:40,where:'battle',desc:'전투 중 내 유닛 공격력 +40% (8초)'}
+};
 
 /* ---------- State ---------- */
-let S=null, ui=null, busy=false, uidCounter=0;
+let S=null, ui=null, busy=false, uidCounter=0, B=null;
 const costStr=c=>Object.entries(c).filter(([,v])=>v).map(([k,v])=>RES[k].icon+v).join(' ');
 const canPayQ=(side,c)=>Object.entries(c).every(([k,v])=>side[k]>=(v||0));
-const keyOf=side=>side.isPlayer?'me':'en';
-const foeOf=side=>side.isPlayer?S.en:S.me;
+const has=id=>!!S&&S.me.relics.includes(id);
+const mid=()=>Math.floor(CFG.W/2);
 
-function newSide(isPlayer){
-  const s={isPlayer,ore:CFG.startOre,gas:0,hp:CFG.baseHp,grid:[],units:[],slots:[],gasUnlocked:false,ulv:{marine:1,raider:1,siege:1}};
-  for(let r=0;r<CFG.grid;r++){s.grid.push(Array(CFG.grid).fill(null))}
-  const c=Math.floor(CFG.grid/2); s.grid[c][c]={kind:'hq'};
-  let rocks=0; while(rocks<6){const r=rint(0,CFG.grid-1),q=rint(0,CFG.grid-1); if(!s.grid[r][q]){s.grid[r][q]={kind:'rock'};rocks++}}
+function newSide(){
+  const s={ore:CFG.startOre,gas:0,hp:CFG.baseHp,grid:[],units:[],slots:[],gasUnlocked:false,klv:{},inv:[],relics:[]};
+  KIDS.forEach(k=>s.klv[k]=1);
+  for(let r=0;r<CFG.H;r++)s.grid.push(Array(CFG.W).fill(null));
+  s.grid[CFG.H-1][mid()]={kind:'hq'};            // HQ: bottom row, center column
+  let rocks=0;while(rocks<8){const r=rint(2,CFG.H-3),c=rint(0,CFG.W-1);if(!s.grid[r][c]){s.grid[r][c]={kind:'rock'};rocks++}}
   s.slots.push(newSlot());
   return s;
 }
@@ -255,330 +313,392 @@ function newSlot(){return {id:++uidCounter,res:'ore',lvl:0,spun:false,spinning:f
 
 function newGame(opts){
   const seed=opts.seed!=null&&!isNaN(opts.seed)?opts.seed>>>0:(Date.now()>>>0);
-  rnd=mulberry32(seed); uidCounter=0;
-  S={seed,diff:opts.diff,dcfg:CFG.diffs[opts.diff],turn:0,phase:'maint',over:null,spinning:0,feed:[],nodes:[],me:null,en:null};
-  S.me=newSide(true); S.en=newSide(false);
+  rnd=mulberry32(seed);uidCounter=0;
+  S={seed,diff:opts.diff,dcfg:CFG.diffs[opts.diff],turn:0,phase:'maint',over:null,spinning:0,feed:[],nodes:[],me:null,en:{hp:CFG.enemyHp},
+     wave:[],baseDef:[],shop:[],freeSpins:0};
+  S.me=newSide();
   for(let i=0;i<opts.farms;i++){
-    S.nodes.push({id:'n'+i,idx:i,owner:null,isBase:false,canConvert:false,slot:null,
-      yield:(i%3===1)?{ore:10,gas:25}:{ore:40,gas:0}});
+    S.nodes.push({id:'n'+i,idx:i,owner:null,isBase:false,canConvert:false,cleared:false,guard:[],slot:null,
+      yield:(i%3===1)?{ore:20,gas:25}:{ore:40,gas:0}});
   }
   ui={tab:'base',shop:'build',tool:null,cell:null,lane:0,sel:{},logOpen:false};
-  busy=false;
-  L.info('INIT',{version:VERSION,seed,difficulty:S.dcfg.name,farms:opts.farms,grid:CFG.grid,startOre:CFG.startOre,
-    slotRange:'50~100 step10',baseHp:CFG.baseHp,dcfg:S.dcfg});
-  feed('게임 시작! 슬롯을 돌려 광석을 모으세요.','gold');
+  busy=false;B=null;
+  L.info('INIT',{version:VERSION,seed,difficulty:S.dcfg.name,farms:opts.farms,grid:`${CFG.W}x${CFG.H}`,startOre:CFG.startOre,
+    slotRange:'100~200 step10',baseHp:CFG.baseHp,dcfg:S.dcfg});
+  feed('게임 시작! 슬롯을 돌려 돈을 모으세요.','gold');
   beginTurn(true);
 }
 
 /* ---------- Helpers ---------- */
 function feed(msg,cls=''){S&&(S.feed.push({msg,cls}),S.feed.length>60&&S.feed.shift())}
 function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('show'),1500)}
-function allSlots(side){
-  return side.slots.concat(S.nodes.filter(n=>n.owner===keyOf(side)&&n.isBase&&n.slot).map(n=>n.slot));
+function allSlots(){return S.me.slots.concat(S.nodes.filter(n=>n.owner==='me'&&n.isBase&&n.slot).map(n=>n.slot))}
+function unitsAt(loc){return S.me.units.filter(u=>u.loc===loc)}
+const lvMult=lv=>1+.15*(lv-1);
+const enemyMult=()=>1+S.dcfg.stat*(S.turn-1);
+function kpow(id,mult){const k=KINDS[id];return Math.sqrt(k.hp*mult*(k.atk*mult)/k.cd)*(k.rng>2?1.25:1)}
+const myPow=u=>kpow(u.kind,lvMult(S.me.klv[u.kind]));
+const enPow=id=>kpow(id,enemyMult());
+const fuzz=p=>`≈ ${Math.round(p*.8/5)*5}~${Math.round(p*1.2/5)*5}`;
+function maxHp(){return CFG.baseHp}
+
+/* ---------- Unit drawing (SVG, used both in HTML and on the canvas) ---------- */
+const SVGCACHE={},IMGCACHE={};
+function unitSvg(id,team){
+  const key=id+team;if(SVGCACHE[key])return SVGCACHE[key];
+  const k=KINDS[id],tc=team==='me'?'#3a8fe8':'#e8473f',td=team==='me'?'#1f5fa8':'#a82a24',gc=GCOL[GRADES[k.g]],ol='#101418';
+  const W={
+    sword:`<line x1="37" y1="32" x2="43" y2="14" stroke="#e5ecef" stroke-width="3.5" stroke-linecap="round"/><rect x="33" y="31" width="9" height="3" rx="1" fill="#7a4e24"/>`,
+    sword2:`<path d="M39 34 L43 8 L47 34Z" fill="#e5ecef" stroke="${ol}" stroke-width="1.5"/><rect x="35" y="33" width="14" height="4" rx="1" fill="#c9962b" stroke="${ol}"/>`,
+    spear:`<line x1="40" y1="46" x2="40" y2="5" stroke="#8a5a2b" stroke-width="3"/><path d="M40 1 L44 10 L36 10Z" fill="#e5ecef" stroke="${ol}" stroke-width="1"/>`,
+    bow:`<path d="M38 6 Q50 26 38 46" fill="none" stroke="#8a5a2b" stroke-width="3.5" stroke-linecap="round"/><line x1="38" y1="6" x2="38" y2="46" stroke="#eee" stroke-width="1"/>`,
+    xbow:`<rect x="30" y="28" width="16" height="4" rx="1" fill="#6a4a2a" stroke="${ol}"/><path d="M34 22 Q44 30 34 38" fill="none" stroke="#bbb" stroke-width="3"/>`,
+    staff:`<line x1="40" y1="46" x2="40" y2="10" stroke="#7a5a8a" stroke-width="3"/><circle cx="40" cy="8" r="5" fill="#c58bff" stroke="${ol}" stroke-width="1.5"/>`,
+    rifle:`<rect x="26" y="29" width="24" height="4" rx="1" fill="#33383c" stroke="${ol}"/><rect x="26" y="29" width="7" height="8" rx="1" fill="#6a4a2a"/>`,
+    hammer:`<line x1="40" y1="46" x2="40" y2="12" stroke="#8a5a2b" stroke-width="3.5"/><rect x="31" y="5" width="18" height="11" rx="2" fill="#aab2b8" stroke="${ol}" stroke-width="1.5"/>`,
+    axe:`<line x1="40" y1="46" x2="40" y2="8" stroke="#8a5a2b" stroke-width="3.5"/><path d="M40 6 L52 12 L40 22Z" fill="#dfe6ea" stroke="${ol}" stroke-width="1.5"/>`,
+    orb:`<circle cx="41" cy="20" r="8" fill="${gc}" stroke="${ol}" stroke-width="2"/><circle cx="41" cy="20" r="3.5" fill="#fff" opacity=".8"/>`
+  }[k.w]||'';
+  const shield=(k.role==='근접'&&k.g>=1)?`<path d="M3 26 h14 v10 q-7 8 -14 0z" fill="${gc}" stroke="${ol}" stroke-width="2"/>`:'';
+  const helm=k.g>=1?`<path d="M15.5 15 A8.5 8.5 0 0 1 32.5 15 Z" fill="${gc}" stroke="${ol}" stroke-width="1.5"/>`:`<path d="M15.5 14 A8.5 8.5 0 0 1 32.5 14 Z" fill="#8a6a3a" stroke="${ol}" stroke-width="1.5"/>`;
+  const crown=k.g>=4?`<path d="M17 7 l3 -5 l4 4 l4 -4 l3 5Z" fill="#ffd34e" stroke="${ol}" stroke-width="1"/>`:'';
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56" width="56" height="56">
+  <ellipse cx="24" cy="46" rx="15" ry="5" fill="rgba(0,0,0,.35)"/><ellipse cx="24" cy="45" rx="13" ry="4.5" fill="none" stroke="${tc}" stroke-width="3"/>
+  ${shield}<rect x="14" y="24" width="20" height="19" rx="6" fill="${tc}" stroke="${ol}" stroke-width="2.2"/>
+  <rect x="14" y="34" width="20" height="3" fill="${td}"/>
+  <circle cx="24" cy="17" r="9" fill="#f2c9a0" stroke="${ol}" stroke-width="2.2"/>${helm}${crown}
+  <circle cx="21" cy="18" r="1.4" fill="${ol}"/><circle cx="27.5" cy="18" r="1.4" fill="${ol}"/>
+  ${W}
+  <circle cx="9" cy="9" r="7" fill="${gc}" stroke="${ol}" stroke-width="2"/><text x="9" y="12.6" text-anchor="middle" font-family="monospace" font-weight="900" font-size="10" fill="#111">${GRADES[k.g]}</text></svg>`;
+  return SVGCACHE[key]=svg;
 }
-function unitsAt(side,loc){return side.units.filter(u=>u.loc===loc)}
-function unitPow(side,u){return UNITS[u.type].pow*(1+.25*(side.ulv[u.type]-1))}
-function towerPow(cell){return BLD[cell.t].pow*(1+.5*(cell.lv-1))}
-function attackPower(side,units,vsBase){return sum(units,u=>unitPow(side,u)*(vsBase&&UNITS[u.type].siegeMult?UNITS[u.type].siegeMult:1))}
-function defParts(side){
-  let tow=0,walls=0;
-  side.grid.forEach(row=>row.forEach(c=>{if(c&&c.kind==='tower')tow+=towerPow(c);if(c&&c.kind==='wall')walls++}));
-  const mult=1+Math.min(.6,walls*.03);
-  const un=sum(side.units.filter(u=>u.loc==='home'),u=>unitPow(side,u)*(u.guard?1.25:1));
-  return {tow,walls,mult,un,total:(tow+un)*mult};
+const svgUri=(id,team)=>'data:image/svg+xml;utf8,'+encodeURIComponent(unitSvg(id,team));
+function uimg(id,team='me',size=30){return `<img class="u" width="${size}" height="${size}" src="${svgUri(id,team)}" alt="${KINDS[id].name}" title="${KINDS[id].name}">`}
+function getImg(id,team){const key=id+team;if(!IMGCACHE[key]){const im=new Image();im.src=svgUri(id,team);IMGCACHE[key]=im}return IMGCACHE[key]}
+function kchips(kinds,team='me',size=24){
+  const c={};kinds.forEach(k=>c[k]=(c[k]||0)+1);
+  const keys=Object.keys(c).sort((a,b)=>KINDS[b].g-KINDS[a].g);
+  return keys.map(k=>`<span style="white-space:nowrap">${uimg(k,team,size)}×${c[k]}</span>`).join(' ')||'—';
 }
-function chips(side,units){
-  const c={};units.forEach(u=>c[u.type]=(c[u.type]||0)+1);
-  return Object.entries(c).map(([t,n])=>`${UNITS[t].icon}×${n}`).join(' ')||'—';
-}
-function fuzz(p){const lo=Math.round(p*.8/5)*5,hi=Math.round(p*1.2/5)*5;return `≈ ${lo}~${hi}`}
+const gbadge=g=>`<span class="gb" style="background:${GCOL[GRADES[g]]}">${GRADES[g]}</span>`;
 
 /* ---------- Economy ---------- */
-function pay(side,cost,why){
+function pay(cost,why){
+  const side=S.me;
   if(!canPayQ(side,cost)){
-    L.warn('BUY',{side:keyOf(side),why,reason:'insufficient',cost,have:{ore:side.ore,gas:side.gas}});
-    side.isPlayer&&toast('자원이 부족합니다'); return false;
+    L.warn('BUY',{why,reason:'insufficient',cost,have:{ore:side.ore,gas:side.gas}});toast('자원이 부족합니다');return false;
   }
   const before={ore:side.ore,gas:side.gas};
   for(const k in cost)side[k]-=cost[k]||0;
-  L.info('EXEC',{side:keyOf(side),why,cost,before,after:{ore:side.ore,gas:side.gas},turn:S.turn});
+  L.info('EXEC',{why,cost,before,after:{ore:side.ore,gas:side.gas},turn:S.turn});
   return true;
 }
+const disc=c=>{if(!has('hammer'))return c;const o={};for(const k in c)o[k]=Math.max(1,Math.round(c[k]*.75));return o};
 
-/* ---------- Slots ---------- */
-function slotRange(sl){const b=sl.res==='ore'?[50,100]:[30,60];return [b[0]+10*sl.lvl,b[1]+20*sl.lvl]}
+/* ---------- Slots (money) ---------- */
+function slotRange(sl){const b=sl.res==='ore'?[100,200]:[50,100];return [b[0]+20*sl.lvl,b[1]+40*sl.lvl]}
 function rollSlot(sl){const [a,b]=slotRange(sl);return a+10*Math.floor(rnd()*((b-a)/10+1))}
+function finalGain(raw){let g=raw;if(has('dice'))g+=20;if(has('pickaxe'))g=Math.round(g*1.15);return g}
 function spinSlot(sl,delay=0){
-  if(S.phase!=='maint'||sl.spun||sl.spinning||busy){return false}
-  const [a,b]=slotRange(sl),roll=rollSlot(sl);
+  if(S.phase!=='maint'||sl.spun||sl.spinning||busy)return false;
+  const [a,b]=slotRange(sl),raw=rollSlot(sl),gain=finalGain(raw);
   sl.spun=true;sl.spinning=true;S.spinning++;
-  L.info('SLOT',{slot:sl.id,res:sl.res,lvl:sl.lvl,min:a,max:b,roll,turn:S.turn});
+  L.info('SLOT',{slot:sl.id,res:sl.res,lvl:sl.lvl,min:a,max:b,roll:raw,final:gain,relics:S.me.relics.join(',')||'-',turn:S.turn});
   const t0=performance.now(),dur=650+delay;
   const vis=()=>a+10*Math.floor(Math.random()*((b-a)/10+1));
   const iv=setInterval(()=>{
     if(performance.now()-t0<dur){sl.display=[vis(),vis(),vis()];renderSlots();return}
     clearInterval(iv);
-    sl.display=[roll-10>=a?roll-10:'',roll,roll+10<=b?roll+10:''];sl.spinning=false;S.spinning--;
-    const before=S.me[sl.res];S.me[sl.res]+=roll;
-    L.info('EXEC',{why:'slot-income',res:sl.res,gain:roll,before,after:S.me[sl.res]});
-    feed(`슬롯 ${RES[sl.res].icon}${RES[sl.res].name} +${roll}`,'me');
+    sl.display=[raw-10>=a?raw-10:'',gain,raw+10<=b?raw+10:''];sl.spinning=false;S.spinning--;
+    const before=S.me[sl.res];S.me[sl.res]+=gain;
+    L.info('EXEC',{why:'slot-income',res:sl.res,gain,before,after:S.me[sl.res]});
+    feed(`슬롯 ${RES[sl.res].icon}${RES[sl.res].name} +${gain}`,'me');
     render();
   },70);
   return true;
 }
-function spinAll(){
-  if(S.phase!=='maint')return;
-  allSlots(S.me).filter(s=>!s.spun).forEach((s,i)=>spinSlot(s,i*220));
-}
+function spinAll(){if(S.phase!=='maint')return;allSlots().filter(s=>!s.spun).forEach((s,i)=>spinSlot(s,i*220))}
 function upgradeSlotRange(sl){
   if(S.phase!=='maint')return;
   if(sl.lvl>=CFG.slotMaxLvl){toast('최대 레벨');return}
-  const cost={ore:100+80*sl.lvl}; const oldR=slotRange(sl);
-  if(!pay(S.me,cost,'slot-range-up'))return;
-  sl.lvl++; const newR=slotRange(sl);
+  const cost={ore:100+80*sl.lvl},oldR=slotRange(sl);
+  if(!pay(cost,'slot-range-up'))return;
+  sl.lvl++;const newR=slotRange(sl);
   L.info('SLOT',{action:'range-up',slot:sl.id,lvl:sl.lvl,before:oldR,after:newR});
-  feed(`슬롯 범위 강화 ${oldR.join('~')} → ${newR.join('~')}`,'me');render();
+  feed(`슬롯 범위 ${oldR.join('~')} → ${newR.join('~')}`,'me');render();
 }
 function addSlot(){
   if(S.phase!=='maint')return;
   if(S.me.slots.length>=CFG.maxHomeSlots){toast('기지 슬롯 최대');return}
-  const cost={ore:150+100*(S.me.slots.length-1)};
-  if(!pay(S.me,cost,'slot-add'))return;
-  S.me.slots.push(newSlot());
-  L.info('SLOT',{action:'add',total:S.me.slots.length});feed('슬롯 칸 추가!','me');render();
+  if(!pay({ore:150+100*(S.me.slots.length-1)},'slot-add'))return;
+  S.me.slots.push(newSlot());L.info('SLOT',{action:'add',total:S.me.slots.length});feed('돈 슬롯 칸 추가!','me');render();
 }
 function unlockGas(){
   if(S.phase!=='maint'||S.me.gasUnlocked)return;
-  if(!pay(S.me,{ore:200},'gas-unlock'))return;
-  S.me.gasUnlocked=true;L.info('SLOT',{action:'gas-unlock'});feed('가스 추출 해금! 슬롯별로 광석/가스 선택 가능','gold');render();
+  if(!pay({ore:200},'gas-unlock'))return;
+  S.me.gasUnlocked=true;L.info('SLOT',{action:'gas-unlock'});feed('가스 추출 해금! 슬롯의 ⇄ 로 전환','gold');render();
 }
 function toggleRes(sl){
   if(!S.me.gasUnlocked||sl.spun||S.phase!=='maint')return;
-  sl.res=sl.res==='ore'?'gas':'ore';sl.display=null;
-  L.info('SLOT',{action:'toggle-res',slot:sl.id,res:sl.res,range:slotRange(sl)});render();
+  sl.res=sl.res==='ore'?'gas':'ore';sl.display=null;L.info('SLOT',{action:'toggle-res',slot:sl.id,res:sl.res,range:slotRange(sl)});render();
 }
 
-/* ---------- Base building / units ---------- */
-function addUnit(side,type){const u={id:++uidCounter,type,loc:'home',guard:null,moved:false};side.units.push(u);return u}
-function produce(side,type){
-  if(side.units.length>=CFG.unitCap){side.isPlayer&&toast('유닛 한도 도달');L.warn('BUY',{side:keyOf(side),reason:'unit-cap'});return false}
-  if(!pay(side,UNITS[type].cost,'produce-'+type))return false;
-  addUnit(side,type);
-  if(side.isPlayer){feed(`${UNITS[type].icon}${UNITS[type].name} 생산`,'me')}
-  return true;
+/* ---------- Barracks (unit slot) ---------- */
+function gradeWeights(lv){
+  const base=[60,25,10,4,1],boost=.35*(lv-1)+(has('seal')?.5:0);
+  const w=base.map((b,g)=>b*(1+boost*g)),s=sum(w,x=>x);return w.map(x=>x/s);
 }
-function upgradeUnitType(side,type){
-  const lv=side.ulv[type];
-  if(lv>=5){side.isPlayer&&toast('최대 레벨');return false}
-  const cost={ore:80*lv};if(type!=='marine')cost.gas=25*lv;
-  if(!pay(side,cost,'unit-upgrade-'+type))return false;
-  side.ulv[type]++;L.info('UNIT',{side:keyOf(side),type,lv:side.ulv[type],powEach:(UNITS[type].pow*(1+.25*(side.ulv[type]-1))).toFixed(1)});
-  side.isPlayer&&feed(`${UNITS[type].name} Lv${side.ulv[type]}`,'me');return true;
+function rollKind(lv){
+  const w=gradeWeights(lv);let r=rnd(),g=0;for(;g<w.length-1;g++){if(r<w[g])break;r-=w[g]}
+  return pick(BYG[g]);
 }
-function placeBuilding(side,id,r,c){
-  const cell=side.grid[r][c];
-  if(cell){side.isPlayer&&toast('이미 차 있는 칸');return false}
-  if(!pay(side,BLD[id].cost,'build-'+id))return false;
-  side.grid[r][c]=BLD[id].wall?{kind:'wall'}:{kind:'tower',t:id,lv:1};
-  L.info('BUILD',{side:keyOf(side),id,r,c,defense:defParts(side).total.toFixed(1)});
-  side.isPlayer&&feed(`${BLD[id].icon}${BLD[id].name} 건설`,'me');return true;
+function allBarracks(){const o=[];S.me.grid.forEach((row,r)=>row.forEach((c,q)=>{if(c&&c.kind==='barracks')o.push({r,c:q,cell:c})}));return o}
+const spinCost=()=>S.freeSpins>0?0:Math.max(4,CFG.spinCost-(has('coupon')?4:0));
+function addUnit(kind){const u={id:++uidCounter,kind,loc:'home',moved:false,field:false};S.me.units.push(u);return u}
+function spinBarracks(cell){
+  if(S.phase!=='maint'||cell.spinning||busy)return;
+  if(S.me.units.length>=CFG.unitCap){toast('유닛 한도 도달');L.warn('BUY',{reason:'unit-cap'});return}
+  const c=spinCost();
+  if(c>0){if(!pay({ore:c},'barracks-spin'))return}else{S.freeSpins--;L.info('EXEC',{why:'barracks-spin-free',left:S.freeSpins})}
+  const kind=rollKind(cell.lv);cell.spinning=true;
+  L.info('SLOT',{action:'barracks-spin',lv:cell.lv,weights:gradeWeights(cell.lv).map(x=>x.toFixed(3)).join('/'),result:kind,grade:GRADES[KINDS[kind].g]});
+  const t0=performance.now();
+  const iv=setInterval(()=>{
+    if(performance.now()-t0<550){cell.display=[pick(KIDS),pick(KIDS),pick(KIDS)];renderSlots();return}
+    clearInterval(iv);cell.spinning=false;cell.display=[pick(KIDS),kind,pick(KIDS)];
+    addUnit(kind);feed(`소환! ${KINDS[kind].name} (${GRADES[KINDS[kind].g]}등급)`,KINDS[kind].g>=2?'gold':'me');render();
+  },70);
 }
-function towerUpCost(cell){const c={ore:50*cell.lv};if(cell.t==='laser')c.gas=20*cell.lv;return c}
+function barracksUpCost(cell){return disc({ore:60*cell.lv,gas:15*cell.lv})}
+function upgradeBarracks(r,c){
+  const cell=S.me.grid[r][c];if(!cell||cell.kind!=='barracks')return;
+  if(cell.lv>=4){toast('최대 레벨');return}
+  if(!pay(barracksUpCost(cell),'barracks-upgrade'))return;
+  cell.lv++;L.info('BUILD',{action:'barracks-up',lv:cell.lv,weights:gradeWeights(cell.lv).map(x=>x.toFixed(3)).join('/')});feed(`병영 Lv${cell.lv}`,'me');render();
+}
+function unitUpCost(k){const lv=S.me.klv[k],g=KINDS[k].g;const c={ore:30*lv*(g+1)};if(g>=2)c.gas=10*lv;return disc(c)}
+function upgradeKind(k){
+  if(S.phase!=='maint')return;
+  const lv=S.me.klv[k];if(lv>=5){toast('최대 레벨');return}
+  if(!pay(unitUpCost(k),'unit-upgrade-'+k))return;
+  S.me.klv[k]++;L.info('UNIT',{kind:k,lv:S.me.klv[k],mult:lvMult(S.me.klv[k]).toFixed(2)});feed(`${KINDS[k].name} Lv${S.me.klv[k]}`,'me');render();
+}
+
+/* ---------- Base building ---------- */
+function placeBuilding(id,r,c){
+  if(S.me.grid[r][c]){toast('이미 차 있는 칸');return false}
+  if(r<2){toast('적 출현 지역(위 2줄)에는 지을 수 없습니다');return false}
+  if(id==='barracks'&&allBarracks().length>=CFG.barracksMax){toast(`병영은 최대 ${CFG.barracksMax}개`);return false}
+  if(!pay(BLD[id].cost,'build-'+id))return false;
+  S.me.grid[r][c]=id==='wall'?{kind:'wall'}:id==='tower'?{kind:'tower',lv:1}:{kind:'barracks',lv:1,spinning:false,display:null,id:++uidCounter};
+  L.info('BUILD',{id,r,c,towers:S.me.grid.flat().filter(x=>x&&x.kind==='tower').length});
+  feed(`${BLD[id].icon}${BLD[id].name} 건설`,'me');return true;
+}
+function towerUpCost(cell){return disc({ore:40*cell.lv})}
 function upgradeTower(r,c){
   const cell=S.me.grid[r][c];if(!cell||cell.kind!=='tower')return;
-  if(cell.lv>=3){toast('최대 레벨');return}
-  if(!pay(S.me,towerUpCost(cell),'tower-upgrade'))return;
-  cell.lv++;L.info('BUILD',{action:'upgrade',r,c,lv:cell.lv,pow:towerPow(cell)});feed(`${BLD[cell.t].name} Lv${cell.lv}`,'me');render();
+  if(cell.lv>=4){toast('최대 레벨');return}
+  if(!pay(towerUpCost(cell),'tower-upgrade'))return;
+  cell.lv++;L.info('BUILD',{action:'tower-up',r,c,lv:cell.lv});feed(`타워 Lv${cell.lv}`,'me');render();
 }
 function sellCell(r,c){
   const cell=S.me.grid[r][c];if(!cell||['hq','rock'].includes(cell.kind))return;
-  if(cell.kind==='guard'){releaseGuard(S.me,S.me.units.find(u=>u.id===cell.uid));ui.cell=null;render();return}
-  const id=cell.kind==='wall'?'wall':cell.t;const refund={};
-  for(const k in BLD[id].cost)refund[k]=Math.floor(BLD[id].cost[k]/2);
-  for(const k in refund)S.me[k]+=refund[k];
-  S.me.grid[r][c]=null;ui.cell=null;
-  L.info('EXEC',{why:'sell',id,refund});feed(`${BLD[id].name} 철거 (환불 ${costStr(refund)})`,'me');render();
+  const id=cell.kind,refund=Math.floor(BLD[id].cost.ore/2);
+  S.me.ore+=refund;S.me.grid[r][c]=null;ui.cell=null;
+  L.info('EXEC',{why:'sell',id,refund});feed(`${BLD[id].name} 철거 (환불 💰${refund})`,'me');render();
 }
-function placeGuard(r,c,type){
-  const u=S.me.units.find(x=>x.type===type&&x.loc==='home'&&!x.guard);
-  if(!u){toast('배치 가능한 대기 유닛이 없습니다');return}
-  if(S.me.grid[r][c]){toast('이미 차 있는 칸');return}
-  u.guard=[r,c];S.me.grid[r][c]={kind:'guard',uid:u.id};
-  L.info('BUILD',{action:'guard',unit:u.id,type,r,c});render();
+function purgeUnits(ids){const set=new Set(ids);S.me.units=S.me.units.filter(u=>!set.has(u.id))}
+
+/* ---------- Waves / forces (enemy has no slots: budget by difficulty & turn) ---------- */
+function waveBudget(turn){const d=S.dcfg,n=turn-1;return d.base*(1+d.growth*n+.04*n*n)}   // quadratic term: late waves grow much faster
+function maxGradeFor(turn){return Math.min(4,Math.floor((turn-1)/3)+S.dcfg.gb)}
+function makeForce(budget,maxG){
+  const out=[];let left=budget;
+  while(out.length<45){
+    const opts=KIDS.filter(k=>KINDS[k].g<=maxG&&KINDS[k].val<=left);
+    if(!opts.length)break;
+    const w=opts.map(k=>1+KINDS[k].g*.9),tot=sum(w,x=>x);let r=rnd()*tot,i=0;for(;i<opts.length-1;i++){if(r<w[i])break;r-=w[i]}
+    out.push(opts[i]);left-=KINDS[opts[i]].val;
+  }
+  return out;
 }
-function releaseGuard(side,u){
-  if(!u||!u.guard)return;const [r,c]=u.guard;
-  if(side.grid[r][c]&&side.grid[r][c].kind==='guard')side.grid[r][c]=null;u.guard=null;
+function rollLoot(){
+  const r=rnd();
+  if(r<.55){return {item:pick(Object.keys(ITEMS).filter(k=>ITEMS[k].t==='use'))}}
+  if(r<.8){const pool=Object.keys(ITEMS).filter(k=>ITEMS[k].t==='relic'&&!S.me.relics.includes(k));if(pool.length)return {item:pick(pool)}}
+  return {gas:rint(2,5)*10};
 }
-function purge(side,deadIds){
-  const set=new Set(deadIds);
-  side.units.filter(u=>set.has(u.id)).forEach(u=>releaseGuard(side,u));
-  side.units=side.units.filter(u=>!set.has(u.id));
+function killReward(kind){
+  const k=KINDS[kind],gold=Math.round(k.val*.8*(has('magnet')?1.5:1));
+  const chance=.08+.03*k.g+(has('magnet')?.1:0);
+  return {gold,loot:rnd()<chance?rollLoot():null};
+}
+function giveLoot(l,log){
+  if(!l)return '';
+  if(l.gas){S.me.gas+=l.gas;return `⛽가스 ${l.gas}`}
+  const it=ITEMS[l.item];
+  if(it.t==='relic'){if(S.me.relics.length>=CFG.relicCap){S.me.ore+=30;return `${it.icon}${it.name}→💰30(보유 한도)`}S.me.relics.push(l.item)}
+  else{if(S.me.inv.length>=CFG.invCap){S.me.ore+=15;return `${it.icon}${it.name}→💰15(가방 가득)`}S.me.inv.push(l.item)}
+  return `${it.icon}${it.name}`;
 }
 
 /* ---------- Turn flow ---------- */
 function beginTurn(first){
   S.turn++;
-  [S.me,S.en].forEach(s=>s.units.forEach(u=>u.moved=false));
-  allSlots(S.me).forEach(s=>{s.spun=false;s.spinning=false;s.display=null});
-  if(!first)farm();
+  S.me.units.forEach(u=>{u.moved=false;u.field=false});
+  allSlots().forEach(s=>{s.spun=false;s.spinning=false;s.display=null});
+  if(!first){
+    farm();
+    const heal=CFG.turnHeal+(has('heart')?10:0);S.me.hp=Math.min(maxHp(),S.me.hp+heal);
+  }
+  // enemy plan for this turn (visible to the player)
+  S.wave=makeForce(waveBudget(S.turn),maxGradeFor(S.turn));
+  S.baseDef=makeForce(waveBudget(S.turn)*1.6,Math.min(4,maxGradeFor(S.turn)+1));
+  S.nodes.forEach(n=>{if(!n.cleared)n.guard=makeForce(waveBudget(S.turn)*S.dcfg.nodeMul*(.8+.25*n.idx),maxGradeFor(S.turn))});
+  genShop();
   S.phase='maint';ui.tab='base';ui.sel={};
-  L.info('TURN',{turn:S.turn,phase:'maint',me:{ore:S.me.ore,gas:S.me.gas,hp:S.me.hp,units:S.me.units.length,slots:allSlots(S.me).length},
-    en:{hp:S.en.hp,units:S.en.units.length,slots:allSlots(S.en).length},owners:S.nodes.map(n=>n.owner||'-')});
+  L.info('TURN',{turn:S.turn,phase:'maint',me:{ore:S.me.ore,gas:S.me.gas,hp:S.me.hp,units:S.me.units.length,slots:allSlots().length},
+    wave:{budget:waveBudget(S.turn).toFixed(1),count:S.wave.length,maxGrade:GRADES[maxGradeFor(S.turn)],units:S.wave.join(',')},enemyHp:S.en.hp,owners:S.nodes.map(n=>n.owner||'-')});
   feed(`── 턴 ${S.turn} · 정비 페이즈 ──`,'gold');
   render();
 }
 function farm(){
-  const gain={me:{ore:0,gas:0},en:{ore:0,gas:0}};
-  S.nodes.forEach(n=>{if(!n.owner)return;const side=n.owner==='me'?S.me:S.en;
-    for(const k in n.yield){side[k]+=n.yield[k];gain[n.owner][k]+=n.yield[k]}});
-  if(gain.me.ore||gain.me.gas)feed(`점령지 수입 ⛏${gain.me.ore} ⛽${gain.me.gas}`,'me');
-  L.info('EXEC',{why:'farm-income',gain});
+  const g={ore:0,gas:0};
+  S.nodes.forEach(n=>{if(n.owner==='me')for(const k in n.yield){S.me[k]+=n.yield[k];g[k]+=n.yield[k]}});
+  if(g.ore||g.gas)feed(`점령지 수입 💰${g.ore} ⛽${g.gas}`,'me');
+  L.info('EXEC',{why:'farm-income',gain:g});
 }
 function startAction(){
   if(S.phase!=='maint'||busy)return;
   if(S.spinning>0){toast('슬롯이 도는 중입니다');return}
-  const un=allSlots(S.me).filter(s=>!s.spun).length;
+  const un=allSlots().filter(s=>!s.spun).length;
   const go=()=>{S.phase='action';ui.tab='map';ui.tool=null;ui.cell=null;ui.sel={};
-    L.info('TURN',{turn:S.turn,phase:'action'});feed('행동 페이즈: 부대를 보내세요','gold');render()};
-  if(un>0){
-    modal({title:'슬롯을 아직 안 돌렸어요',body:`돌리지 않은 슬롯이 ${un}칸 있습니다. 이번 턴에는 다시 돌릴 수 없습니다.`,
-      buttons:[{label:'돌리고 오기',cls:'gray',value:false},{label:'그냥 진행',cls:'red',value:true}]}).then(v=>v&&go());
-  }else go();
+    L.info('TURN',{turn:S.turn,phase:'action'});feed('행동 페이즈: 원정 부대를 보내거나 턴을 종료하세요','gold');render()};
+  if(un>0)modal({title:'슬롯을 아직 안 돌렸어요',body:`돌리지 않은 돈 슬롯이 ${un}칸 있습니다.`,
+    buttons:[{label:'돌리고 오기',cls:'gray',value:false},{label:'그냥 진행',cls:'red',value:true}]}).then(v=>v&&go());
+  else go();
 }
+
+/* ---------- Auto (result-only) battle for expeditions ---------- */
+function autoBattle(meUnits,enKinds,node,label){
+  const Pm=sum(meUnits,u=>myPow(u))*1,Pe=sum(enKinds,k=>enPow(k))*(node&&node.isBase&&node.owner==='me'?1:1);
+  const rA=.85+.3*rnd(),rD=.85+.3*rnd(),A=Pm*rA,D=Pe*rD,meWon=Pe===0||A>D;
+  const W=meWon?A:D,Lo=meWon?D:A,ratio=W>0?Math.min(.85,Lo/W*.7):0;
+  const meIdx=meUnits.map((_,i)=>i),enIdx=enKinds.map((_,i)=>i);
+  const killN=(idx,r)=>shuffle(idx).slice(0,Math.round(idx.length*r));
+  const meDead=meWon?killN(meIdx,ratio):meIdx,enDead=meWon?enIdx:killN(enIdx,ratio);
+  const meDeadU=meDead.map(i=>meUnits[i]),enDeadK=enDead.map(i=>enKinds[i]);
+  const enSurv=enKinds.filter((_,i)=>!enDead.includes(i)),meSurv=meUnits.filter((_,i)=>!meDead.includes(i));
+  let gold=0;const loots=[];
+  enDeadK.forEach(k=>{const r=killReward(k);gold+=r.gold;const t=giveLoot(r.loot);if(t)loots.push(t)});
+  S.me.ore+=gold;purgeUnits(meDeadU.map(u=>u.id));
+  L.info('BATTLE',{kind:'auto',label,meUnits:meUnits.length,enUnits:enKinds.length,Pm:Pm.toFixed(1),Pe:Pe.toFixed(1),rollA:rA.toFixed(2),rollD:rD.toFixed(2),
+    A:A.toFixed(1),D:D.toFixed(1),winner:meWon?'me':'en',meLost:meDeadU.length,enLost:enDeadK.length,gold,loots:loots.join('|')||'-'});
+  return {meWon,Pm:A,Pe:D,meDeadU,enDeadK,enSurv,meSurv,gold,loots};
+}
+async function showAuto(res,title,opts={}){
+  const buttons=[{label:'확인',cls:'blue',value:'ok'}];let extra='';
+  if(opts.offerConvert){
+    const ok=S.me.ore>=CFG.convertCost;
+    buttons.unshift({label:`기지로 전환 (💰${CFG.convertCost})`,cls:'gold',value:'convert',disabled:!ok});
+    extra=`<p>🏗 이 점령지를 <b>기지</b>로 바꾸면 돈 슬롯이 1칸 늘어납니다.${ok?'':' <span style="color:#ff9d97">(돈 부족 · 나중에 지도에서 전환 가능)</span>'}</p>`;
+  }
+  const v=await modal({title:`${title} — ${res.meWon?'승리!':'패배'}`,
+    body:`<div class="vs"><div class="s me ${res.meWon?'win':''}">아군<b>${res.Pm.toFixed(0)}</b></div><div class="x">VS</div><div class="s en ${!res.meWon?'win':''}">적<b>${res.Pe.toFixed(0)}</b></div></div>
+    <div class="kv"><span>아군 손실</span><span>${kchips(res.meDeadU.map(u=>u.kind),'me',20)}</span></div>
+    <div class="kv"><span>적 손실</span><span>${kchips(res.enDeadK,'en',20)}</span></div>
+    ${res.gold?`<div class="kv"><span>처치 보상</span><span style="color:var(--gold)">💰+${res.gold}</span></div>`:''}
+    ${res.loots.length?`<div class="kv"><span>전리품</span><span style="color:var(--gold)">${res.loots.join(', ')}</span></div>`:''}
+    <div class="hint">※ 원정 전투는 임시로 전력 비교(±15% 변동)만 계산합니다.</div>${extra}`,buttons});
+  feed(`${title}: ${res.meWon?'승리':'패배'} (${res.Pm.toFixed(0)} vs ${res.Pe.toFixed(0)})`,res.meWon?'me':'en');
+  return v;
+}
+
+/* ---------- Expedition movement ---------- */
+function claimNode(node){
+  if(node.owner!=='me'){node.owner='me';L.info('MOVE',{event:'node-claimed',node:node.id});feed(`길목 ${node.idx+1} 점령!`,'me')}
+}
+function convertNode(node){
+  if(node.owner!=='me'||node.isBase)return false;
+  if(!pay({ore:CFG.convertCost},'convert-node'))return false;
+  node.isBase=true;node.canConvert=false;node.slot=newSlot();
+  L.info('MOVE',{event:'node-converted',node:node.id,totalSlots:allSlots().length});
+  feed(`길목 ${node.idx+1} 기지화! 돈 슬롯 +1`,'gold');return true;
+}
+async function dispatch(units,lane,target){
+  units=units.filter(u=>S.me.units.includes(u));if(!units.length)return;
+  const node=S.nodes[lane],origin=units[0].loc;
+  L.info('MOVE',{units:units.length,from:origin,lane:lane+1,target,power:sum(units,myPow).toFixed(1)});
+  units.forEach(u=>u.moved=true);
+  if(origin==='home'){
+    if(!node.cleared){
+      const choice=await encounterModal(units,node.guard,node);
+      L.info('DECISION',{who:'player',event:'encounter-guard',node:node.id,choice});
+      if(choice==='retreat'){units.forEach(u=>u.moved=false);feed(`길목 ${lane+1} 수비대를 피해 퇴각`,'me');return}
+      const res=autoBattle(units,node.guard,node,'node-guard');
+      if(res.meWon){res.meSurv.forEach(u=>u.loc=node.id);node.cleared=true;node.guard=[];claimNode(node);node.canConvert=true}
+      const v=await showAuto(res,`길목 ${lane+1} 교전`,{offerConvert:res.meWon&&!node.isBase});
+      if(v==='convert')convertNode(node);
+      render();return;
+    }
+    if(target==='node'){units.forEach(u=>u.loc=node.id);claimNode(node);render();return}
+    return assaultBase(units,lane,origin);
+  }
+  if(origin===node.id){
+    if(target==='home'){units.forEach(u=>u.loc='home');feed('부대 귀환','me');return}
+    return assaultBase(units,lane,origin);
+  }
+}
+async function assaultBase(units,lane,origin){
+  const P=sum(units,myPow),D=sum(S.baseDef,enPow);
+  const ok=await modal({title:'적 기지 습격',body:`길목 ${lane+1}을 통해 적 기지에 진입합니다.
+    <div class="vs"><div class="s me">아군 ${kchips(units.map(u=>u.kind),'me',20)}<b>${P.toFixed(0)}</b></div><div class="x">VS</div><div class="s en">적 방어(추정) ${kchips(S.baseDef,'en',20)}<b style="font-size:16px">${fuzz(D)}</b></div></div>
+    <div class="hint">이기면 적 기지 HP를 깎고 생존 유닛은 기지로 복귀합니다. 적 방어는 턴이 갈수록 강해집니다.</div>`,
+    buttons:[{label:'취소',cls:'gray',value:false},{label:'습격!',cls:'red',value:true}]});
+  if(!ok){units.forEach(u=>{u.moved=false});feed('습격 취소','me');render();return}
+  units.forEach(u=>u.loc='lane'+lane);
+  const res=autoBattle(units,S.baseDef,null,'enemy-base');
+  res.meSurv.forEach(u=>u.loc='home');
+  let dmg=0;if(res.meWon){dmg=Math.min(35,10+4*res.meSurv.length);S.en.hp=Math.max(0,S.en.hp-dmg)}
+  L.info('BATTLE',{kind:'assault',baseDmg:dmg,enemyHp:S.en.hp});
+  await showAuto(res,'적 기지 습격');
+  if(dmg)feed(`적 기지 -${dmg} HP`,'me');
+  render();
+  if(S.en.hp<=0){S.over='me';await gameOver()}
+}
+
+/* ---------- Enemy turn: wave attacks the base EVERY turn ---------- */
 async function endTurn(){
   if(S.phase!=='action'||busy)return;
   busy=true;S.phase='enemy';ui.sel={};render();
-  L.info('TURN',{turn:S.turn,phase:'enemy-start'});
+  L.info('TURN',{turn:S.turn,phase:'enemy-start',wave:S.wave.length});
   try{
-    await sleep(350);enemyMaintenance();render();await sleep(450);
-    await enemyAction();
+    await sleep(300);
+    let wave=S.wave.slice();
+    const lane=rint(0,S.nodes.length-1),node=S.nodes[lane];
+    feed(`⚔ 적 부대(${wave.length}기)가 길목 ${lane+1}로 습격해 온다!`,'en');render();await sleep(500);
+    const squad=unitsAt(node.id);
+    if(squad.length){
+      const choice=await waveEncounterModal(squad,wave,node);
+      L.info('DECISION',{who:'player(defender)',event:'wave-encounter',node:node.id,choice});
+      if(choice==='retreat'){squad.forEach(u=>u.loc='home');feed(`길목 ${lane+1}의 아군이 퇴각`,'me')}
+      else{
+        const res=autoBattle(squad,wave,node,'wave-at-node');
+        await showAuto(res,`길목 ${lane+1} 방어전`);
+        wave=res.meWon?[]:res.enSurv;
+        if(res.meWon)feed('적 부대를 길목에서 격파!','me');
+      }
+    }
+    if(wave.length){
+      const recalled=await recallModal(wave,lane);
+      recalled.forEach(u=>u.loc='home');
+      await runBattle(wave,lane);
+    }
+    if(S.over)await gameOver();
   }catch(e){L.error('AI',{error:String(e&&e.stack||e),next:'report this log'});console.error(e)}
   busy=false;
   if(S.over){render();return}
   beginTurn();
-}
-
-/* ---------- Combat (placeholder auto-resolve) ---------- */
-function runBattle({kind,att,attUnits,def,defUnits,node}){
-  const Araw=attackPower(att,attUnits,kind==='base');
-  let Draw,note='';
-  if(kind==='base'){const p=defParts(def);Draw=p.total;note=`타워 ${p.tow.toFixed(0)} · 벽 ${p.walls} (×${p.mult.toFixed(2)}) · 수비병 ${p.un.toFixed(0)}`}
-  else{const bonus=node&&node.isBase&&node.owner===keyOf(def)?CFG.nodeBaseDefMult:1;Draw=attackPower(def,defUnits,false)*bonus;if(bonus>1)note='기지화된 점령지 수비 ×'+bonus}
-  const rA=.85+.3*rnd(),rD=.85+.3*rnd();
-  const A=Araw*rA,D=Draw*rD,attWon=Draw===0||A>D;
-  const W=attWon?A:D,Lo=attWon?D:A,ratio=W>0?Math.min(.85,Lo/W*.7):0;
-  const killN=(arr,r)=>shuffle(arr).slice(0,Math.round(arr.length*r));
-  let attDead,defDead;
-  if(attWon){attDead=killN(attUnits,ratio);defDead=kind==='base'?killN(defUnits,.6):defUnits.slice()}
-  else{attDead=attUnits.slice();defDead=killN(defUnits,ratio)}
-  const survivors=attUnits.filter(u=>!attDead.includes(u));
-  let dmg=0;if(kind==='base'&&attWon)dmg=Math.min(40,10+4*survivors.length);
-  const res={kind,att,def,node,attWon,A,D,Araw,Draw,rA,rD,attDead,defDead,survivors,dmg,note,attUnitsBefore:attUnits.slice(),defUnitsBefore:defUnits.slice()};
-  purge(att,attDead.map(u=>u.id));purge(def,defDead.map(u=>u.id));
-  if(dmg)def.hp=Math.max(0,def.hp-dmg);
-  L.info('BATTLE',{kind,attacker:keyOf(att),node:node?node.id:'-',attUnits:attUnits.length,defUnits:defUnits.length,
-    Araw:Araw.toFixed(1),Draw:Draw.toFixed(1),rollA:rA.toFixed(2),rollD:rD.toFixed(2),A:A.toFixed(1),D:D.toFixed(1),
-    winner:attWon?keyOf(att):keyOf(def),attLost:attDead.length,defLost:defDead.length,baseDmg:dmg,defHp:def.hp,note});
-  if(def.hp<=0&&!S.over){S.over=keyOf(att);L.info('RESULT',{winner:S.over,turn:S.turn})}
-  return res;
-}
-async function showResult(res,opts={}){
-  const meAtt=res.att.isPlayer,meWon=meAtt?res.attWon:!res.attWon;
-  const meP=meAtt?res.A:res.D,enP=meAtt?res.D:res.A;
-  const meLost=meAtt?res.attDead:res.defDead,enLost=meAtt?res.defDead:res.attDead;
-  const where=res.kind==='base'?(meAtt?'적 기지 습격':'아군 기지 방어'):`길목 ${res.node.idx+1} 교전`;
-  const buttons=[{label:'확인',cls:'blue',value:'ok'}];
-  let extra='';
-  if(opts.offerConvert){
-    const ok=S.me.ore>=CFG.convertCost;
-    buttons.unshift({label:`기지로 전환 (⛏${CFG.convertCost})`,cls:'gold',value:'convert',disabled:!ok});
-    extra=`<p>🏗 승리한 점령지를 <b>기지</b>로 바꾸면 슬롯 1칸이 추가됩니다.${ok?'':' <span style="color:#ff9d97">(광석 부족 · 나중에 점령지 패널에서 전환 가능)</span>'}</p>`;
-  }
-  const v=await modal({title:`${where} — ${meWon?'승리!':'패배'}`,cls:meWon?'win':'lose',
-    body:`<div class="vs"><div class="s me ${meWon?'win':''}">아군<b>${meP.toFixed(0)}</b></div><div class="x">VS</div><div class="s en ${!meWon?'win':''}">적<b>${enP.toFixed(0)}</b></div></div>
-    <div class="kv"><span>아군 손실</span><span>${chips(null,meLost)}</span></div>
-    <div class="kv"><span>적 손실</span><span>${chips(null,enLost)}</span></div>
-    ${res.dmg?`<div class="kv"><span>기지 피해</span><span style="color:#ff9d97">-${res.dmg} HP (${res.def.isPlayer?'아군':'적'} 기지)</span></div>`:''}
-    ${res.note?`<div class="hint">수비 내역: ${res.note}</div>`:''}
-    <div class="hint">※ 전투는 임시로 전력 비교(±15% 변동)만 계산합니다.</div>${extra}`,buttons});
-  const msg=`${where}: ${meWon?'승리':'패배'} (${meP.toFixed(0)} vs ${enP.toFixed(0)})`;
-  feed(msg,meWon?'me':'en');
-  return v;
-}
-
-/* ---------- Movement ---------- */
-function claimNode(side,node,won){
-  const k=keyOf(side);
-  if(node.owner!==k){
-    node.owner=k;node.canConvert=false;
-    if(node.isBase&&node.slot){node.slot.lvl=0;node.slot.spun=!side.isPlayer?true:false;node.slot.display=null}
-    L.info('MOVE',{event:'node-claimed',node:node.id,by:k,isBase:node.isBase});
-    feed(`길목 ${node.idx+1} 점령지: ${side.isPlayer?'아군':'적'} 점령`,side.isPlayer?'me':'en');
-  }
-  if(won&&!node.isBase)node.canConvert=true;
-}
-function convertNode(side,node){
-  if(node.owner!==keyOf(side)||node.isBase)return false;
-  if(!pay(side,{ore:CFG.convertCost},'convert-node'))return false;
-  node.isBase=true;node.canConvert=false;node.slot=newSlot();
-  L.info('MOVE',{event:'node-converted',node:node.id,by:keyOf(side),totalSlots:allSlots(side).length});
-  feed(`길목 ${node.idx+1} 기지화! 슬롯 +1 (${side.isPlayer?'아군':'적'})`,side.isPlayer?'gold':'en');
-  return true;
-}
-async function dispatch(side,units,lane,target){
-  units=units.filter(u=>side.units.includes(u));
-  if(!units.length)return;
-  const foe=foeOf(side),node=S.nodes[lane],origin=units[0].loc,who=keyOf(side);
-  L.info('MOVE',{side:who,units:units.length,from:origin,lane:lane+1,target,power:attackPower(side,units,target==='base').toFixed(1)});
-  units.forEach(u=>{releaseGuard(side,u);u.moved=true});
-
-  if(origin==='home'){
-    let foes=unitsAt(foe,node.id);
-    if(foes.length){
-      const choice=await encounter(side,units,foes,node);
-      L.info('DECISION',{who:side.isPlayer?'player':'player(defender)',event:'encounter',node:node.id,choice});
-      if(choice==='retreat'){
-        if(side.isPlayer){units.forEach(u=>u.moved=false);feed(`길목 ${lane+1} 교전을 피해 퇴각`,'me');return}
-        foes.forEach(u=>{u.loc='home';u.moved=true});feed(`아군이 길목 ${lane+1}에서 퇴각`,'me');foes=[];
-      }else{
-        const res=runBattle({kind:'node',att:side,attUnits:units,def:foe,defUnits:foes,node});
-        if(res.attWon){res.survivors.forEach(u=>u.loc=node.id);claimNode(side,node,true)}
-        const pWon=side.isPlayer&&res.attWon&&!node.isBase;
-        const v=await showResult(res,{offerConvert:pWon});
-        if(v==='convert')convertNode(S.me,node);
-        render();return;
-      }
-    }
-    if(target==='node'){units.forEach(u=>u.loc=node.id);claimNode(side,node,false);render();return}
-    // pass through the lane to the enemy base
-    return assaultBase(side,units,lane,origin);
-  }
-  if(origin===node.id){
-    if(target==='home'){units.forEach(u=>u.loc='home');feed(`${side.isPlayer?'아군':'적'} 부대 귀환`,side.isPlayer?'me':'en');return}
-    return assaultBase(side,units,lane,origin);
-  }
-}
-async function assaultBase(side,units,lane,origin){
-  const foe=foeOf(side);
-  units.forEach(u=>u.loc='lane'+lane);
-  let defUnits;
-  if(foe.isPlayer){
-    const recalled=await recallModal(units,lane);
-    recalled.forEach(u=>u.loc='home');
-    defUnits=unitsAt(foe,'home');
-  }else{
-    const p=defParts(foe);
-    const ok=await modal({title:'적 기지 습격',body:`길목 ${lane+1}을 통해 적 기지에 진입합니다.<div class="vs"><div class="s me">아군 공격<b>${attackPower(side,units,true).toFixed(0)}</b></div><div class="x">VS</div><div class="s en">적 방어(추정)<b style="font-size:16px">${fuzz(p.total)}</b></div></div><div class="hint">공성차는 기지 습격에서 전력 ×1.5. 타워·벽·수비병이 방어력에 반영됩니다.</div>`,
-      buttons:[{label:'취소',cls:'gray',value:false},{label:'습격!',cls:'red',value:true}]});
-    if(!ok){units.forEach(u=>{u.loc=origin;u.moved=false});feed('습격 취소 · 부대는 출발지로 복귀','me');render();return}
-    defUnits=unitsAt(foe,'home');
-  }
-  const res=runBattle({kind:'base',att:side,attUnits:units,def:foe,defUnits});
-  res.survivors.forEach(u=>u.loc='home');
-  await showResult(res);
-  render();
-  if(S.over)await gameOver();
 }
 
 /* ---------- Modals ---------- */
@@ -591,25 +711,27 @@ function modal(o){
     $('#modal-root').appendChild(el);
   });
 }
-function encounter(side,units,foes,node){
-  const mine=side.isPlayer;
-  const myP=attackPower(mine?S.me:S.me,mine?units:foes,false),enP=attackPower(S.en,mine?foes:units,false);
-  const myU=mine?units:foes,enU=mine?foes:units;
-  const bonusTxt=node.isBase?`<div class="hint">기지화된 점령지 — 수비측 ×${CFG.nodeBaseDefMult}</div>`:'';
-  return modal({title:mine?`길목 ${node.idx+1}에서 적과 조우!`:`적이 길목 ${node.idx+1}의 아군에게 접근!`,
-    body:`<div>${mine?'적 병력을 확인하고 선택하세요.':'접근하는 적 병력을 보고 선택하세요. 퇴각하면 아군은 기지로 돌아가고 점령지를 내줍니다.'}</div>
-    <div class="vs"><div class="s me">아군 ${chips(S.me,myU)}<b>${myP.toFixed(0)}</b></div><div class="x">VS</div>
-    <div class="s en">적 ${chips(S.en,enU)}<b style="font-size:17px">${fuzz(enP)}</b></div></div>${bonusTxt}`,
+function encounterModal(units,foes,node){
+  const P=sum(units,myPow),E=sum(foes,enPow);
+  return modal({title:`길목 ${node.idx+1} 수비대와 조우!`,
+    body:`<div>적 병력을 확인하고 선택하세요.</div><div class="vs"><div class="s me">아군 ${kchips(units.map(u=>u.kind),'me',20)}<b>${P.toFixed(0)}</b></div><div class="x">VS</div><div class="s en">적 ${kchips(foes,'en',20)}<b style="font-size:17px">${fuzz(E)}</b></div></div>`,
     buttons:[{label:'퇴각',cls:'gray',value:'retreat'},{label:'전투!',cls:'red',value:'fight'}]});
 }
-async function recallModal(attackers,lane){
-  const field=S.me.units.filter(u=>u.loc!=='home'&&u.loc!==undefined&&/^n\d+$/.test(u.loc));
+function waveEncounterModal(units,wave,node){
+  const P=sum(units,myPow),E=sum(wave,enPow);
+  return modal({title:`적이 길목 ${node.idx+1}의 아군에게 접근!`,
+    body:`<div>습격 부대가 길목을 지나갑니다. 맞서 싸우면 이기는 경우 이번 턴 기지 전투가 사라집니다. 퇴각하면 아군은 기지로 돌아와 방어에 참가합니다.</div>
+    <div class="vs"><div class="s me">아군 ${kchips(units.map(u=>u.kind),'me',20)}<b>${P.toFixed(0)}</b></div><div class="x">VS</div><div class="s en">적 ${kchips(wave,'en',20)}<b style="font-size:17px">${fuzz(E)}</b></div></div>`,
+    buttons:[{label:'퇴각',cls:'gray',value:'retreat'},{label:'전투!',cls:'red',value:'fight'}]});
+}
+async function recallModal(wave,lane){
+  const field=S.me.units.filter(u=>/^n\d+$/.test(u.loc));
   const groups={};field.forEach(u=>(groups[u.loc]=groups[u.loc]||[]).push(u));
-  const p=defParts(S.me),aP=attackPower(S.en,attackers,true);
-  const rows=Object.entries(groups).map(([loc,us])=>`<label class="ck"><input type="checkbox" data-loc="${loc}" checked> 길목 ${+loc.slice(1)+1} 점령지 부대 ${chips(S.me,us)} (전력 ${attackPower(S.me,us,false).toFixed(0)}) → 기지로 회군</label>`).join('');
+  const rows=Object.entries(groups).map(([loc,us])=>`<label class="ck"><input type="checkbox" data-loc="${loc}" checked> 길목 ${+loc.slice(1)+1} 부대 ${kchips(us.map(u=>u.kind),'me',20)} → 기지로 회군</label>`).join('');
+  const home=S.me.units.filter(u=>u.loc==='home');
   const picked=await modal({title:'⚠ 적이 기지로 쳐들어왔다!',cls:'lose',
-    body:`<div>길목 ${lane+1}을 통해 접근 중: ${chips(S.en,attackers)}</div>
-    <div class="vs"><div class="s me">아군 방어(현재)<b>${p.total.toFixed(0)}</b></div><div class="x">VS</div><div class="s en">적 공격(추정)<b style="font-size:17px">${fuzz(aP)}</b></div></div>
+    body:`<div>길목 ${lane+1}에서 접근 중: ${kchips(wave,'en',22)}</div>
+    <div class="hint">기지 대기 유닛 ${home.length}기 · 전투 중에 유닛을 선택해 필드에 직접 배치합니다.</div>
     ${rows?`<div>중간 지점의 병력 중 일부를 불러 방어에 가세시킬 수 있습니다.</div>${rows}`:'<div class="hint">지원 가능한 원정 부대가 없습니다.</div>'}`,
     buttons:[{label:'방어 시작',cls:'red',value:el=>[...el.querySelectorAll('input[data-loc]:checked')].map(i=>i.dataset.loc)}]});
   const out=field.filter(u=>picked.includes(u.loc));
@@ -620,14 +742,14 @@ async function recallModal(attackers,lane){
 async function gameOver(){
   const won=S.over==='me';
   L.info('RESULT',{winner:S.over,turn:S.turn});
-  const v=await modal({title:won?'🏆 승리! 적 기지를 함락했습니다':'💀 패배… 기지가 무너졌습니다',
+  await modal({title:won?'🏆 승리! 적 기지를 함락했습니다':'💀 패배… 기지가 무너졌습니다',
     body:`턴 ${S.turn}에서 종료. (시드 ${S.seed})`,buttons:[{label:'새 게임',cls:'gold',value:'new'}]});
   startScreen();
 }
 async function startScreen(){
   const url=new URLSearchParams(location.search);
   const v=await modal({title:'슬롯 크래프트 <small style="font:11px var(--mono);color:var(--mut)">'+VERSION+' · TEST BUILD</small>',
-    body:`<p>슬롯을 돌려 <b>광석/가스</b>를 뽑고, 기지를 지어 길목을 지키고, 부대를 보내 중간 점령지와 적 기지를 차지하세요.</p>
+    body:`<p>슬롯으로 <b>돈</b>을 벌고, <b>병영 슬롯</b>으로 유닛을 뽑고, 타워를 지어 매 턴 쳐들어오는 적을 막으세요. 원정 부대로 점령지를 차지하고 적 기지를 무너뜨리면 승리합니다.</p>
     <div class="kv"><span>난이도</span><select id="sd"><option value="easy">쉬움</option><option value="normal" selected>보통</option><option value="hard">어려움</option></select></div>
     <div class="kv"><span>파밍 장소 수</span><select id="sf"><option>2</option><option selected>3</option><option>4</option><option>5</option></select></div>
     <div class="kv"><span>시드 (비우면 랜덤)</span><input type="text" id="ss" size="10" value="${url.get('seed')||''}"></div>
@@ -636,94 +758,367 @@ async function startScreen(){
   newGame(v);
 }
 
-/* ---------- Enemy AI ---------- */
-function enemyMaintenance(){
-  const e=S.en,D=S.dcfg;
-  const slots=allSlots(e).length;
-  let income=0;for(let i=0;i<slots;i++)income+=rint(5,10)*10+10*Math.floor((S.turn-1)/3);
-  income=Math.round(income*D.income);
-  e.ore+=income;const gasGain=S.turn>=4?Math.round(20*D.income):0;e.gas+=gasGain;
-  L.info('AI',{phase:'maint',turn:S.turn,slots,income,gasGain,ore:e.ore,gas:e.gas});
-  const desiredTowers=Math.min(12,Math.round((2+S.turn*.8)*D.build));
-  let guard=0,built=[],bought=[];
-  const empty=()=>{const cs=[];e.grid.forEach((row,r)=>row.forEach((c,q)=>{if(!c)cs.push([r,q])}));return cs};
-  const towers=()=>e.grid.flat().filter(c=>c&&c.kind==='tower').length;
-  const walls=()=>e.grid.flat().filter(c=>c&&c.kind==='wall').length;
-  while(guard++<40){
-    const act=rnd();
-    if(towers()<desiredTowers&&act<.4){
-      const id=e.gas>=40&&e.ore>=50&&rnd()<.4?'laser':'gun';
-      const cs=empty();if(!cs.length)break;const [r,q]=pick(cs);
-      if(canPayQ(e,BLD[id].cost)&&placeBuilding(e,id,r,q)){built.push(id);continue}
+/* =====================================================================
+   REAL-TIME BASE BATTLE
+   ===================================================================== */
+const DIRS=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[-1,1],[1,-1],[1,1]];
+const inb=(r,c)=>r>=0&&c>=0&&r<CFG.H&&c<CFG.W;
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const solid=(r,c)=>{const o=B.occ[r][c];return o==='rock'||(o&&o.hp>0)};
+function buildFlow(){
+  const W=CFG.W,H=CFG.H,INF=1e9,d=Array.from({length:H},()=>Array(W).fill(INF));
+  const hr=H-1,hc=mid();d[hr][hc]=0;const q=[[hr,hc]];
+  while(q.length){
+    const [r,c]=q.shift();
+    for(const [dr,dc] of DIRS){
+      const nr=r+dr,nc=c+dc;if(!inb(nr,nc))continue;
+      if(B.occ[nr][nc]==='rock')continue;
+      if(dr&&dc&&(B.occ[r+dr][c]==='rock'||B.occ[r][c+dc]==='rock'))continue;
+      const o=B.occ[nr][nc],bld=o&&o!=='rock'&&o.hp>0&&o.type!=='hq';
+      // cost to move from (nr,nc) into (r,c): entering a building cell costs extra (it must be broken)
+      const here=B.occ[r][c],hb=here&&here!=='rock'&&here.hp>0&&here.type!=='hq';
+      const cost=(dr&&dc?1.41:1)+(hb?7:0);
+      if(d[r][c]+cost<d[nr][nc]-1e-9){d[nr][nc]=d[r][c]+cost;q.push([nr,nc])}
     }
-    if(act<.85&&e.units.length<CFG.unitCap){
-      const types=['marine'];if(e.gas>=20&&e.ore>=50)types.push('raider','raider');if(e.gas>=40&&e.ore>=70)types.push('siege');
-      const t=pick(types);if(produce(e,t)){bought.push(t);continue}
-    }
-    if(walls()<8&&e.ore>=15&&rnd()<.5){const cs=empty();if(cs.length){const [r,q]=pick(cs);if(placeBuilding(e,'wall',r,q)){built.push('wall');continue}}}
-    if(e.ore>=200&&rnd()<.3){upgradeUnitType(e,pick(['marine','raider']));continue}
-    break;
   }
-  L.info('AI',{phase:'maint-done',built:built.join(','),bought:bought.join(','),ore:e.ore,gas:e.gas,def:defParts(e).total.toFixed(1),units:e.units.length});
+  B.flow=d;
 }
-async function enemyAction(){
-  const e=S.en,me=S.me,D=S.dcfg;
-  S.nodes.filter(n=>n.owner==='en'&&n.canConvert&&!n.isBase&&e.ore>=CFG.convertCost).forEach(n=>convertNode(e,n));
-  const myDef=defParts(me).total,orders=[];
-  for(const n of S.nodes){
-    const sq=e.units.filter(u=>u.loc===n.id&&!u.moved);
-    if(sq.length>=3){
-      const P=attackPower(e,sq,true),thr=myDef/D.aggr;
-      L.info('AI',{phase:'action',decision:'node-squad',node:n.id,units:sq.length,power:P.toFixed(1),myDef:myDef.toFixed(1),threshold:thr.toFixed(1),go:P>thr});
-      if(P>thr)orders.push({units:sq,lane:n.idx,target:'base'});
-    }
+function bestNext(r,c){
+  let best=null,bd=B.flow[r][c];
+  for(const [dr,dc] of DIRS){
+    const nr=r+dr,nc=c+dc;if(!inb(nr,nc)||B.occ[nr][nc]==='rock')continue;
+    if(dr&&dc&&(B.occ[r+dr][c]==='rock'||B.occ[r][c+dc]==='rock'))continue;
+    if(B.flow[nr][nc]<bd-1e-9){bd=B.flow[nr][nc];best=[nr,nc]}
   }
-  const home=e.units.filter(u=>u.loc==='home'&&!u.guard&&!u.moved);
-  if(home.length>=D.sendMin){
-    const k=Math.max(2,Math.ceil(home.length*.7));
-    const sq=home.sort((a,b)=>unitPow(e,b)-unitPow(e,a)).slice(0,k);
-    const P=attackPower(e,sq,true);
-    const lanes=S.nodes.map(n=>({n,mine:attackPower(me,unitsAt(me,n.id),false)}));
-    if(P>myDef*1.1/D.aggr){
-      const lane=lanes.sort((a,b)=>a.mine-b.mine)[0].n.idx;
-      L.info('AI',{phase:'action',decision:'rush-base',units:sq.length,power:P.toFixed(1),myDef:myDef.toFixed(1),threshold:(myDef*1.1/D.aggr).toFixed(1),lane:lane+1});
-      orders.push({units:sq,lane,target:'base'});
-    }else{
-      const Pn=attackPower(e,sq,false);
-      const cand=lanes.filter(x=>Pn>x.mine).sort((a,b)=>(a.n.owner==='en'?1:0)-(b.n.owner==='en'?1:0)||a.mine-b.mine);
-      L.info('AI',{phase:'action',decision:'take-node',units:sq.length,power:Pn.toFixed(1),cand:cand.map(x=>x.n.id).join(',')||'none'});
-      if(cand.length)orders.push({units:sq,lane:cand[0].n.idx,target:'node'});
-      else L.info('AI',{phase:'action',decision:'hold',reason:'no node weaker than squad'});
-    }
-  }else L.info('AI',{phase:'action',decision:'hold',home:home.length,sendMin:D.sendMin});
-  for(const o of orders){
-    if(S.over)return;
-    feed(`적 부대(${o.units.length}기)가 길목 ${o.lane+1}로 이동!`,'en');render();await sleep(500);
-    await dispatch(e,o.units,o.lane,o.target);
-    render();await sleep(300);
-  }
+  return best;
 }
+function mkBuilding(cell,r,c,sh){
+  const base={id:++B.uid,team:'me',x:c+.5,y:r+.5,r,c,cdT:0,flash:0,frozen:0,cell};
+  if(cell.kind==='hq')return {...base,type:'hq',hp:S.me.hp,maxhp:maxHp()};
+  if(cell.kind==='wall')return {...base,type:'wall',hp:120*sh,maxhp:120*sh};
+  if(cell.kind==='barracks')return {...base,type:'barracks',hp:120*sh,maxhp:120*sh};
+  const m=1+.3*(cell.lv-1);
+  return {...base,type:'tower',hp:TOWER.hp*sh*m,maxhp:TOWER.hp*sh*m,atk:TOWER.atk*m,rng:TOWER.rng,cd:TOWER.cd};
+}
+function bStart(waveKinds,opts={}){
+  const W=CFG.W,H=CFG.H,sh=has('shield')?1.3:1;
+  B={t:0,speed:1,paused:false,ents:[],proj:[],fx:[],occ:Array.from({length:H},()=>Array(W).fill(null)),queue:[],sel:null,item:null,deployT:0,
+     gold:0,kills:0,loot:[],lost:[],destroyed:[],rage:0,hover:null,over:null,uid:0,em:enemyMult(),headless:!!opts.headless,total:waveKinds.length,snapT:0,hudT:0};
+  S.me.grid.forEach((row,r)=>row.forEach((cell,c)=>{
+    if(!cell)return;
+    if(cell.kind==='rock'){B.occ[r][c]='rock';return}
+    const e=mkBuilding(cell,r,c,sh);B.ents.push(e);B.occ[r][c]=e;
+  }));
+  S.me.units.forEach(u=>u.field=false);
+  shuffle(waveKinds).forEach((id,i)=>B.queue.push({t:1+i*.65+rnd()*.3,kind:id,col:rint(0,W-1)}));
+  B.queue.sort((a,b)=>a.t-b.t);
+  buildFlow();
+  L.info('BATTLE',{kind:'realtime-start',turn:S.turn,wave:waveKinds.length,waveUnits:kchipsText(waveKinds),enMult:B.em.toFixed(2),
+    buildings:B.ents.filter(e=>e.type!=='hq').length,towers:B.ents.filter(e=>e.type==='tower').length,hqHp:S.me.hp,myHomeUnits:unitsAt('home').length});
+}
+const kchipsText=ks=>{const c={};ks.forEach(k=>c[k]=(c[k]||0)+1);return Object.entries(c).map(([k,n])=>`${k}x${n}`).join(',')};
+function spawnEnemy(q){
+  const k=KINDS[q.kind],m=B.em;
+  let col=q.col;for(let i=0;i<CFG.W&&B.occ[0][col]==='rock';i++)col=(col+1)%CFG.W;
+  B.ents.push({id:++B.uid,team:'en',type:'unit',kind:q.kind,x:col+.5+(rnd()-.5)*.4,y:.4+rnd()*.3,hp:k.hp*m,maxhp:k.hp*m,atk:k.atk*m,rng:k.rng,spd:k.spd,cd:k.cd,cdT:0,flash:0,frozen:0,splash:k.splash||0,face:1});
+}
+function deployUnit(kind,r,c){
+  if(!B||B.over)return false;
+  if(B.deployT>0){return false}
+  if(r<2||B.occ[r][c]){toast('여기에는 배치할 수 없습니다');return false}
+  const inst=S.me.units.find(u=>u.loc==='home'&&u.kind===kind&&!u.field);
+  if(!inst){toast('배치 가능한 유닛이 없습니다');return false}
+  const k=KINDS[kind],m=lvMult(S.me.klv[kind]);
+  inst.field=true;B.deployT=CFG.deployCd;
+  B.ents.push({id:++B.uid,team:'me',type:'unit',kind,inst,x:c+.5,y:r+.5,hp:k.hp*m,maxhp:k.hp*m,atk:k.atk*m,rng:k.rng,spd:k.spd,cd:k.cd,cdT:0,flash:0,frozen:0,splash:k.splash||0,face:1});
+  B.fx.push({t:0,life:.4,type:'ring',x:c+.5,y:r+.5,col:'#7cc4ff'});
+  L.info('DECISION',{who:'player',event:'deploy',kind,r,c,t:B.t.toFixed(1),fieldLeft:S.me.units.filter(u=>u.loc==='home'&&!u.field).length});
+  return true;
+}
+function hit(src,t,dmg){
+  if(t.hp<=0)return;
+  t.hp-=dmg;t.flash=.12;
+  if(B.fx.length<160)B.fx.push({t:0,life:.6,type:'txt',x:t.x+(Math.random()-.5)*.3,y:t.y-.5,text:Math.round(dmg),col:t.team==='me'?'#ff9d97':'#fff'});
+  if(t.hp<=0)onKill(t,src);
+}
+function onKill(t,src){
+  if(t.team==='en'){
+    const r=killReward(t.kind);B.gold+=r.gold;B.kills++;
+    B.fx.push({t:0,life:.9,type:'txt',x:t.x,y:t.y-.8,text:'+'+r.gold,col:'#ffd96a'});
+    if(r.loot){B.loot.push(r.loot);B.fx.push({t:0,life:1.2,type:'txt',x:t.x,y:t.y-1.2,text:'🎁',col:'#fff'})}
+    L.debug('BATTLE',{event:'kill',kind:t.kind,gold:r.gold,loot:r.loot?JSON.stringify(r.loot):'-',t:B.t.toFixed(1)});
+  }else if(t.type==='unit'){B.lost.push(t.inst);L.debug('BATTLE',{event:'my-unit-died',kind:t.kind,t:B.t.toFixed(1)})}
+  else{
+    if(t.type==='hq'){B.over='lose'}
+    else{B.occ[t.r][t.c]=null;B.destroyed.push(t);buildFlow();L.info('BATTLE',{event:'building-destroyed',type:t.type,r:t.r,c:t.c,t:B.t.toFixed(1)})}
+  }
+  B.fx.push({t:0,life:.35,type:'ring',x:t.x,y:t.y,col:t.team==='me'?'#ff9d97':'#fff'});
+}
+function bAttack(e,t){
+  const buff=e.team==='me'?(1+(has('drum')?.15:0))*(B.rage>B.t?1.4:1):1,dmg=e.atk*buff;
+  const ranged=e.rng>2||e.type==='tower';
+  if(ranged)B.proj.push({x:e.x,y:e.y,tgt:t,dmg,splash:e.splash||0,team:e.team,src:e,col:e.team==='me'?(e.splash?'#c58bff':'#ffe08a'):(e.splash?'#ff7bd0':'#ffb08a'),speed:13});
+  else{hit(e,t,dmg);B.fx.push({t:0,life:.18,type:'slash',x:t.x,y:t.y,ang:Math.atan2(t.y-e.y,t.x-e.x)})}
+  e.face=t.x>=e.x?1:-1;
+}
+function applyProj(p){
+  const t=p.tgt,pos={x:t.x,y:t.y};
+  if(p.splash){
+    B.fx.push({t:0,life:.35,type:'ring',x:pos.x,y:pos.y,col:p.col,r:p.splash});
+    B.ents.forEach(o=>{if(o.hp>0&&o.team!==p.team&&Math.hypot(o.x-pos.x,o.y-pos.y)<=p.splash)hit(p.src,o,o===t?p.dmg:p.dmg*.6)});
+  }else if(t.hp>0)hit(p.src,t,p.dmg);
+}
+function moveToward(e,px,py,dt){
+  const dx=px-e.x,dy=py-e.y,d=Math.hypot(dx,dy);if(d<1e-6)return;
+  const s=Math.min(d,e.spd*dt);e.x+=dx/d*s;e.y+=dy/d*s;if(Math.abs(dx)>.01)e.face=dx>0?1:-1;
+}
+function unitAI(e,dt){
+  const foes=B.ents.filter(o=>o.team!==e.team&&o.hp>0);
+  const aggro=e.team==='me'?8:e.rng+3;
+  let tgt=null,bd=1e9;
+  for(const o of foes){if(o.type!=='unit')continue;const d=dist(e,o);if(d<=aggro&&d<bd){tgt=o;bd=d}}
+  if(!tgt&&e.team==='en'){
+    for(const o of foes){if(o.type==='unit')continue;const d=dist(e,o);if(d<=e.rng+.75&&d<bd){tgt=o;bd=d}}
+  }
+  if(tgt){
+    const reach=e.rng+(tgt.type==='unit'?.35:.7);
+    if(dist(e,tgt)<=reach){if(e.cdT<=0){bAttack(e,tgt);e.cdT=e.cd}}
+    else moveToward(e,tgt.x,tgt.y,dt);
+    return;
+  }
+  if(e.team==='me')return;                                   // my units hold position until an enemy comes within aggro
+  const r=Math.min(CFG.H-1,Math.max(0,Math.floor(e.y))),c=Math.min(CFG.W-1,Math.max(0,Math.floor(e.x)));
+  const nx=bestNext(r,c);
+  if(!nx){const hq=B.ents.find(o=>o.type==='hq');moveToward(e,hq.x,hq.y,dt);return}
+  const o=B.occ[nx[0]][nx[1]];
+  if(o&&o!=='rock'&&o.hp>0){                                  // a building blocks the way: break it
+    if(dist(e,o)<=e.rng+.75){if(e.cdT<=0){bAttack(e,o);e.cdT=e.cd}}
+    else moveToward(e,o.x,o.y,dt);
+  }else moveToward(e,nx[1]+.5,nx[0]+.5,dt);
+}
+function towerAI(e){
+  if(e.cdT>0)return;
+  let tgt=null,bd=1e9;
+  for(const o of B.ents){if(o.team==='en'&&o.hp>0){const d=dist(e,o);if(d<=e.rng&&d<bd){tgt=o;bd=d}}}
+  if(tgt){bAttack(e,tgt);e.cdT=e.cd}
+}
+function bStep(dt){
+  B.t+=dt;
+  while(B.queue.length&&B.queue[0].t<=B.t)spawnEnemy(B.queue.shift());
+  if(B.deployT>0)B.deployT-=dt;
+  for(const e of B.ents){
+    if(e.hp<=0)continue;
+    e.flash=Math.max(0,e.flash-dt);e.cdT-=dt;
+    if(e.frozen>0){e.frozen-=dt;continue}
+    if(e.type==='unit')unitAI(e,dt);else if(e.type==='tower')towerAI(e);
+  }
+  // soft separation so units don't stack on one point
+  const us=B.ents.filter(e=>e.type==='unit'&&e.hp>0);
+  for(let i=0;i<us.length;i++)for(let j=i+1;j<us.length;j++){
+    const a=us[i],b=us[j],dx=a.x-b.x,dy=a.y-b.y,d=Math.hypot(dx,dy);
+    if(d<.4&&d>1e-4){const p=(.4-d)/2*.5;a.x+=dx/d*p;a.y+=dy/d*p;b.x-=dx/d*p;b.y-=dy/d*p}
+    else if(d<=1e-4){a.x+=.01;b.x-=.01}
+  }
+  for(const p of B.proj){
+    const t=p.tgt;if(t.hp<=0&&!p.splash){p.dead=true;continue}
+    const dx=t.x-p.x,dy=t.y-p.y,d=Math.hypot(dx,dy),s=p.speed*dt;
+    if(d<=s+.15){applyProj(p);p.dead=true}else{p.x+=dx/d*s;p.y+=dy/d*s}
+  }
+  B.proj=B.proj.filter(p=>!p.dead);
+  B.fx.forEach(f=>f.t+=dt);B.fx=B.fx.filter(f=>f.t<f.life);
+  B.ents=B.ents.filter(e=>e.hp>0);
+  B.snapT+=dt;
+  if(B.snapT>=5){B.snapT=0;const hq=B.ents.find(e=>e.type==='hq');
+    L.debug('BATTLE',{event:'snapshot',t:B.t.toFixed(0),myUnits:B.ents.filter(e=>e.team==='me'&&e.type==='unit').length,enUnits:B.ents.filter(e=>e.team==='en').length,queued:B.queue.length,hqHp:hq?Math.round(hq.hp):0})}
+  if(!B.over&&!B.queue.length&&!B.ents.some(e=>e.team==='en'))B.over='win';
+  if(!B.over&&B.t>300)B.over='lose';          // safety timeout: treat as loss
+}
+function useBattleItem(id,x,y){
+  const idx=S.me.inv.indexOf(id);if(idx<0)return false;
+  const it=ITEMS[id];
+  if(id==='bomb'){
+    if(x==null)return false;
+    B.ents.forEach(o=>{if(o.team==='en'&&o.hp>0&&Math.hypot(o.x-x,o.y-y)<=2)hit(null,o,120)});
+    B.fx.push({t:0,life:.5,type:'ring',x,y,col:'#ffb04a',r:2});
+  }else if(id==='potion'){B.ents.forEach(o=>{if(o.team==='me'&&o.type==='unit')o.hp=Math.min(o.maxhp,o.hp+o.maxhp*.6)})}
+  else if(id==='freeze'){B.ents.forEach(o=>{if(o.team==='en')o.frozen=4})}
+  else if(id==='rage'){B.rage=B.t+8}
+  else if(id==='repair'){const hq=B.ents.find(e=>e.type==='hq');hq.hp=Math.min(hq.maxhp,hq.hp+40)}
+  else return false;
+  S.me.inv.splice(idx,1);
+  L.info('DECISION',{who:'player',event:'battle-item',item:id,t:B.t.toFixed(1)});
+  toast(`${it.icon} ${it.name} 사용`);return true;
+}
+function bFinish(){
+  const hq=B.ents.find(e=>e.type==='hq');
+  S.me.hp=Math.max(0,Math.round(hq?hq.hp:0));
+  B.destroyed.forEach(b=>{if(S.me.grid[b.r][b.c]===b.cell)S.me.grid[b.r][b.c]=null});
+  purgeUnits(B.lost.map(u=>u.id));
+  S.me.units.forEach(u=>u.field=false);
+  S.me.ore+=B.gold;
+  const lootTxt=B.loot.map(l=>giveLoot(l)).filter(Boolean);
+  const win=B.over==='win';
+  if(S.me.hp<=0)S.over='en';
+  L.info('BATTLE',{kind:'realtime-end',result:win?'win':'lose',duration:B.t.toFixed(1),kills:B.kills,total:B.total,gold:B.gold,loot:lootTxt.join('|')||'-',
+    lostUnits:B.lost.length,lostKinds:kchipsText(B.lost.map(u=>u.kind)),destroyed:B.destroyed.length,hqHp:S.me.hp});
+  return {win,gold:B.gold,loot:lootTxt,lost:B.lost.map(u=>u.kind),destroyed:B.destroyed.map(b=>BLD[b.type].name),kills:B.kills,total:B.total,t:B.t};
+}
+/* --- UI side of the battle --- */
+let rafId=0,lastTs=0,acc=0,CS=44;
+function runBattle(waveKinds,lane){
+  return new Promise(resolve=>{
+    bStart(waveKinds);
+    $('#battle').classList.add('on');
+    const cv=$('#bc');
+    CS=Math.max(30,Math.min(58,Math.floor((innerHeight-40)/CFG.H),Math.floor((innerWidth-340)/CFG.W)));
+    cv.width=CS*CFG.W;cv.height=CS*CFG.H;cv.style.width=cv.width+'px';cv.style.height=cv.height+'px';
+    B.resolve=resolve;B.lane=lane;renderBattleUI();
+    lastTs=performance.now();acc=0;cancelAnimationFrame(rafId);
+    const loop=ts=>{
+      if(!B)return;
+      const real=Math.min(.1,(ts-lastTs)/1000);lastTs=ts;
+      if(!B.paused&&!B.over){
+        acc+=real*B.speed;let n=0;
+        while(acc>=1/30&&n++<12){bStep(1/30);acc-=1/30;if(B.over)break}
+      }
+      bDraw();
+      B.hudT-=real;if(B.hudT<=0){B.hudT=.25;renderBattleUI()}
+      if(B.over){
+        const res=bFinish();const cb=B.resolve;B=null;$('#battle').classList.remove('on');
+        showBattleResult(res).then(()=>{render();cb()});return;
+      }
+      rafId=requestAnimationFrame(loop);
+    };
+    rafId=requestAnimationFrame(loop);
+  });
+}
+async function showBattleResult(r){
+  feed(`기지 전투 ${r.win?'승리':'패배'}: 처치 ${r.kills}/${r.total}`,r.win?'me':'en');
+  await modal({title:r.win?'🛡 방어 성공!':'💥 기지가 큰 피해를 입었다',cls:r.win?'win':'lose',
+    body:`<div class="kv"><span>처치</span><b>${r.kills} / ${r.total}</b></div><div class="kv"><span>전투 시간</span><b>${r.t.toFixed(0)}초</b></div>
+    <div class="kv"><span>처치 보상</span><b style="color:var(--gold)">💰+${r.gold}</b></div>
+    ${r.loot.length?`<div class="kv"><span>전리품</span><b style="color:var(--gold)">${r.loot.join(', ')}</b></div>`:''}
+    <div class="kv"><span>잃은 유닛</span><span>${kchips(r.lost,'me',20)}</span></div>
+    ${r.destroyed.length?`<div class="kv"><span>파괴된 건물</span><span>${r.destroyed.join(', ')}</span></div>`:''}
+    <div class="kv"><span>기지 HP</span><b>${S.me.hp} / ${maxHp()}</b></div>
+    <div class="hint">살아남은 유닛은 모두 회복되어 계속 보유합니다.</div>`,
+    buttons:[{label:'계속',cls:'blue',value:1}]});
+}
+function renderBattleUI(){
+  if(!B)return;
+  const hq=B.ents.find(e=>e.type==='hq'),home=S.me.units.filter(u=>u.loc==='home');
+  const kinds=[...new Set(home.map(u=>u.kind))].sort((a,b)=>KINDS[b].g-KINDS[a].g);
+  const enLeft=B.ents.filter(e=>e.team==='en').length+B.queue.length;
+  const tray=kinds.map(k=>{const n=home.filter(u=>u.kind===k&&!u.field).length;
+    return `<button class="tcard ${B.sel===k?'sel':''}" data-b="sel" data-k="${k}" ${n?'':'disabled'}>${uimg(k,'me',34)}<span class="n">${n}</span><br>${KINDS[k].name}</button>`}).join('')||'<div class="hint">배치할 유닛이 없습니다. 타워가 막아줄 거예요.</div>';
+  const items=[...new Set(S.me.inv.filter(i=>ITEMS[i].where==='battle'||ITEMS[i].where==='any'))].map(i=>{const n=S.me.inv.filter(x=>x===i).length;
+    return `<button class="tcard ${B.item===i?'sel':''}" data-b="item" data-id="${i}" title="${ITEMS[i].desc}"><span style="font-size:22px">${ITEMS[i].icon}</span><span class="n">${n}</span><br>${ITEMS[i].name}</button>`}).join('')||'<div class="hint">사용 가능한 아이템 없음</div>';
+  $('#bside').innerHTML=`<div class="logo" style="font-size:16px">기지 방어전 · 턴 ${S.turn}</div>
+   <div class="hud"><div class="lbl"><span>기지 HP</span><span>${Math.max(0,Math.round(hq.hp))}/${hq.maxhp}</span></div><div class="bar"><div style="width:${Math.max(0,hq.hp/hq.maxhp*100)}%;background:var(--me)"></div></div>
+   <div class="kv"><span>남은 적</span><b>${enLeft} / ${B.total}</b></div><div class="kv"><span>처치 보상</span><b style="color:var(--gold)">💰${B.gold}</b></div><div class="kv"><span>시간</span><b>${B.t.toFixed(0)}s</b></div></div>
+   <div><h3>유닛 (선택 후 필드 클릭)</h3><div class="tray">${tray}</div><div class="cdbar" style="margin-top:6px"><div style="width:${Math.max(0,(1-B.deployT/CFG.deployCd)*100)}%"></div></div></div>
+   <div><h3>아이템</h3><div class="tray">${items}</div></div>
+   <div class="speed"><button class="btn sm ${B.speed===1?'gold':'gray'}" data-b="speed" data-n="1">×1</button><button class="btn sm ${B.speed===2?'gold':'gray'}" data-b="speed" data-n="2">×2</button><button class="btn sm ${B.speed===4?'gold':'gray'}" data-b="speed" data-n="4">×4</button><button class="btn sm ${B.paused?'red':'gray'}" data-b="pause">${B.paused?'▶ 재개':'⏸ 정지'}</button></div>
+   <div class="hint">필드 위 2줄(붉은 구역)은 적 출현 지역이라 배치할 수 없습니다. 적은 타워·벽·유닛·기지를 공격합니다.</div>`;
+}
+/* --- canvas drawing --- */
+function bDraw(){
+  if(!B)return;
+  const cv=$('#bc'),g=cv.getContext('2d'),W=CFG.W,H=CFG.H;
+  g.clearRect(0,0,cv.width,cv.height);
+  for(let r=0;r<H;r++)for(let c=0;c<W;c++){
+    g.fillStyle=(r+c)%2?'#3b5e45':'#365a41';g.fillRect(c*CS,r*CS,CS,CS);
+    if(r<2){g.fillStyle='rgba(180,40,40,.28)';g.fillRect(c*CS,r*CS,CS,CS)}
+  }
+  g.strokeStyle='rgba(0,0,0,.18)';g.lineWidth=1;
+  for(let r=0;r<=H;r++){g.beginPath();g.moveTo(0,r*CS);g.lineTo(W*CS,r*CS);g.stroke()}
+  for(let c=0;c<=W;c++){g.beginPath();g.moveTo(c*CS,0);g.lineTo(c*CS,H*CS);g.stroke()}
+  g.fillStyle='rgba(255,200,200,.6)';g.font='bold 11px monospace';g.textAlign='left';g.fillText('▼ 적 출현 지역',4,13);
+  // deploy hint
+  if(B.sel&&B.hover){const [r,c]=B.hover;const ok=r>=2&&!B.occ[r][c];g.fillStyle=ok?'rgba(80,160,255,.35)':'rgba(255,60,60,.35)';g.fillRect(c*CS,r*CS,CS,CS)}
+  if(B.item==='bomb'&&B.hover){const [r,c]=B.hover;g.strokeStyle='#ffb04a';g.lineWidth=2;g.beginPath();g.arc((c+.5)*CS,(r+.5)*CS,2*CS,0,7);g.stroke()}
+  // terrain & buildings
+  g.textAlign='center';g.textBaseline='middle';
+  for(let r=0;r<H;r++)for(let c=0;c<W;c++){
+    if(B.occ[r][c]==='rock'){g.fillStyle='#6c6c6c';g.beginPath();g.ellipse((c+.5)*CS,(r+.55)*CS,CS*.42,CS*.34,0,0,7);g.fill();g.fillStyle='#8a8a8a';g.beginPath();g.ellipse((c+.45)*CS,(r+.45)*CS,CS*.25,CS*.18,0,0,7);g.fill()}
+  }
+  const ico={hq:'🏰',wall:'🧱',tower:'🔫',barracks:'⛺'};
+  for(const e of B.ents){
+    if(e.team!=='me'||e.type==='unit')continue;
+    const x=e.c*CS,y=e.r*CS;
+    g.fillStyle=e.type==='hq'?'#6a5a1e':e.type==='wall'?'#7a4a3a':e.type==='tower'?'#38485a':'#5a3a5a';
+    g.fillRect(x+2,y+2,CS-4,CS-4);g.strokeStyle='#0a0f10';g.lineWidth=2;g.strokeRect(x+2,y+2,CS-4,CS-4);
+    g.font=`${Math.floor(CS*.55)}px serif`;g.fillStyle='#fff';g.fillText(ico[e.type],x+CS/2,y+CS/2+1);
+    if(e.type==='tower'&&e.cell.lv>1){g.font='bold 10px monospace';g.fillStyle='#ffc83d';g.fillText('L'+e.cell.lv,x+CS-9,y+CS-7)}
+    if(e.flash>0){g.fillStyle='rgba(255,255,255,.4)';g.fillRect(x+2,y+2,CS-4,CS-4)}
+    if(e.hp<e.maxhp)hpBar(g,x+4,y+CS-6,CS-8,4,e.hp/e.maxhp,'#3fbf7f');
+  }
+  // units sorted by y
+  const us=B.ents.filter(e=>e.type==='unit').sort((a,b)=>a.y-b.y);
+  for(const e of us){
+    const im=getImg(e.kind,e.team),s=CS*1.15,x=e.x*CS,y=e.y*CS;
+    g.save();g.translate(x,y);if(e.face<0)g.scale(-1,1);
+    if(e.frozen>0)g.globalAlpha=.75;
+    if(im.complete)g.drawImage(im,-s*.43,-s*.62,s,s);
+    g.restore();
+    if(e.flash>0){g.fillStyle='rgba(255,255,255,.5)';g.beginPath();g.arc(x,y-CS*.15,CS*.3,0,7);g.fill()}
+    if(e.frozen>0){g.strokeStyle='#9fe6ff';g.lineWidth=2;g.beginPath();g.arc(x,y-CS*.1,CS*.4,0,7);g.stroke()}
+    hpBar(g,x-CS*.3,y-CS*.75,CS*.6,4,e.hp/e.maxhp,e.team==='me'?'#4aa3ff':'#ff5a50');
+  }
+  for(const p of B.proj){g.fillStyle=p.col;g.beginPath();g.arc(p.x*CS,p.y*CS,p.splash?5:3,0,7);g.fill()}
+  for(const f of B.fx){
+    const k=f.t/f.life;
+    if(f.type==='ring'){g.strokeStyle=f.col;g.globalAlpha=1-k;g.lineWidth=3;g.beginPath();g.arc(f.x*CS,f.y*CS,(f.r||.5)*CS*(.3+k),0,7);g.stroke();g.globalAlpha=1}
+    else if(f.type==='txt'){g.globalAlpha=1-k;g.fillStyle=f.col;g.font='bold 12px monospace';g.strokeStyle='#000';g.lineWidth=3;g.strokeText(f.text,f.x*CS,(f.y-k*.8)*CS);g.fillText(f.text,f.x*CS,(f.y-k*.8)*CS);g.globalAlpha=1}
+    else if(f.type==='slash'){g.strokeStyle='#fff';g.globalAlpha=1-k;g.lineWidth=3;g.beginPath();g.arc(f.x*CS,f.y*CS,CS*.3,f.ang-1,f.ang+1);g.stroke();g.globalAlpha=1}
+  }
+  if(B.rage>B.t){g.fillStyle='rgba(255,120,40,.9)';g.font='bold 12px monospace';g.textAlign='right';g.fillText('📯 함성 '+(B.rage-B.t).toFixed(0)+'s',W*CS-6,13)}
+  if(B.paused){g.fillStyle='rgba(0,0,0,.5)';g.fillRect(0,0,cv.width,cv.height);g.fillStyle='#fff';g.font='bold 28px sans-serif';g.textAlign='center';g.fillText('일시정지',cv.width/2,cv.height/2)}
+}
+function hpBar(g,x,y,w,h,k,col){g.fillStyle='#000a';g.fillRect(x-1,y-1,w+2,h+2);g.fillStyle=col;g.fillRect(x,y,Math.max(0,w*k),h)}
+function cellFromEvent(e){const cv=$('#bc'),rc=cv.getBoundingClientRect();const x=(e.clientX-rc.left)*cv.width/rc.width,y=(e.clientY-rc.top)*cv.height/rc.height;return {c:Math.floor(x/CS),r:Math.floor(y/CS),x:x/CS,y:y/CS}}
+$('#bc').addEventListener('mousemove',e=>{if(!B)return;const p=cellFromEvent(e);B.hover=inb(p.r,p.c)?[p.r,p.c]:null});
+$('#bc').addEventListener('click',e=>{
+  if(!B||B.over)return;const p=cellFromEvent(e);if(!inb(p.r,p.c))return;
+  if(B.item){if(useBattleItem(B.item,p.x,p.y)){B.item=null;renderBattleUI()}return}
+  if(B.sel){if(deployUnit(B.sel,p.r,p.c)){const left=S.me.units.some(u=>u.loc==='home'&&u.kind===B.sel&&!u.field);if(!left)B.sel=null;renderBattleUI()}else if(B.deployT>0)toast('배치 쿨다운 중')}
+});
+$('#bside').addEventListener('click',e=>{
+  const b=e.target.closest('[data-b]');if(!b||!B)return;const a=b.dataset.b;
+  if(a==='sel'){B.sel=B.sel===b.dataset.k?null:b.dataset.k;B.item=null}
+  else if(a==='item'){const id=b.dataset.id;
+    if(id==='bomb'){B.item=B.item==='bomb'?null:'bomb';B.sel=null}
+    else{if(useBattleItem(id))B.item=null}}
+  else if(a==='speed')B.speed=+b.dataset.n;
+  else if(a==='pause')B.paused=!B.paused;
+  renderBattleUI();
+});
+document.addEventListener('keydown',e=>{
+  if(B&&e.key==='Escape'){B.sel=null;B.item=null;renderBattleUI();return}
+  if(B&&e.key===' '){B.paused=!B.paused;e.preventDefault();renderBattleUI()}
+});
 
-/* ---------- Rendering ---------- */
+/* =====================================================================
+   RENDERING (maintenance / action UI)
+   ===================================================================== */
 function render(){renderSide();renderTabs();renderView();renderSlots();renderPanel();renderLog()}
 function renderSide(){
-  const p=S.phase,names={maint:'정비 페이즈',action:'행동 페이즈',enemy:'적의 턴',over:'종료'};
-  const d=defParts(S.me);
-  const army=S.me.units.length;
+  const p=S.phase,names={maint:'정비 페이즈',action:'행동 페이즈',enemy:'적의 습격',over:'종료'};
+  const wb=S.wave.length?`<div class="wavebox"><b>다음 습격 예고 (${S.wave.length}기)</b><div>${kchips(S.wave,'en',22)}</div><div class="kv"><span>적 전력</span><span>${fuzz(sum(S.wave,enPow))}</span></div></div>`:'';
   $('#side').innerHTML=`
   <div class="logo">SLOT CRAFT<small>${VERSION} · TEST · seed ${S.seed}</small></div>
   <div class="phase ${p}"><b>${names[p]}</b><span>TURN ${S.turn} · ${S.dcfg.name}</span></div>
   <div class="chips">
-    <div class="chip ore">ORE<b>${S.me.ore}</b></div>
-    <div class="chip gas">GAS<b>${S.me.gas}</b>${S.me.gasUnlocked?'':'<i>슬롯 미해금</i>'}</div>
+    <div class="chip ore">원<b>${S.me.ore}</b></div>
+    <div class="chip gas">가스<b>${S.me.gas}</b>${S.me.gasUnlocked?'':'<i>슬롯 미해금</i>'}</div>
   </div>
-  <div><div class="lbl"><span>내 기지 HP</span><span>${S.me.hp}</span></div><div class="bar"><div style="width:${S.me.hp}%;background:var(--me)"></div></div></div>
-  <div><div class="lbl"><span>적 기지 HP</span><span>${S.en.hp}</span></div><div class="bar"><div style="width:${S.en.hp}%;background:var(--en)"></div></div></div>
-  <div class="kv"><span>방어력</span><b>${d.total.toFixed(0)}</b></div>
-  <div class="kv"><span>보유 유닛</span><b>${army}/${CFG.unitCap}</b></div>
-  <div class="kv"><span>슬롯 칸</span><b>${allSlots(S.me).length}</b></div>
+  <div><div class="lbl"><span>내 기지 HP</span><span>${S.me.hp}/${maxHp()}</span></div><div class="bar"><div style="width:${S.me.hp/maxHp()*100}%;background:var(--me)"></div></div></div>
+  <div><div class="lbl"><span>적 기지 HP</span><span>${S.en.hp}/${CFG.enemyHp}</span></div><div class="bar"><div style="width:${S.en.hp/CFG.enemyHp*100}%;background:var(--en)"></div></div></div>
+  ${wb}
+  <div class="kv"><span>보유 유닛</span><b>${S.me.units.length}/${CFG.unitCap}</b></div>
+  ${S.me.relics.length?`<div class="kv"><span>유물</span><span>${S.me.relics.map(r=>ITEMS[r].icon).join(' ')}</span></div>`:''}
   ${p==='maint'?`<button class="btn big red" data-act="startAction" ${S.spinning||busy?'disabled':''}>행동 페이즈 ▶</button>`:
-    p==='action'?`<button class="btn big red" data-act="endTurn">턴 종료 ▶</button>`:`<button class="btn big gray" disabled>${p==='enemy'?'적 행동 중…':'—'}</button>`}
+    p==='action'?`<button class="btn big red" data-act="endTurn">턴 종료 ▶ (적 습격)</button>`:`<button class="btn big gray" disabled>${p==='enemy'?'적 습격 중…':'—'}</button>`}
   <div class="feed" id="feed">${S.feed.slice(-40).map(f=>`<div class="${f.cls}">${f.msg}</div>`).join('')}</div>
   <div style="display:flex;gap:6px"><button class="btn sm gray" data-act="logopen">로그</button><button class="btn sm gray" data-act="restart">재시작</button></div>`;
   const f=$('#feed');f.scrollTop=f.scrollHeight;
@@ -731,45 +1126,42 @@ function renderSide(){
 function renderTabs(){
   $('#tabs').innerHTML=`<button class="tab ${ui.tab==='base'?'on':''}" data-act="tab" data-v="base">🏰 내 기지</button><button class="tab ${ui.tab==='map'?'on':''}" data-act="tab" data-v="map">🗺 전장 지도</button>`;
 }
-function renderView(){
-  $('#view').innerHTML=ui.tab==='base'?baseHtml():mapHtml();
-}
+function renderView(){$('#view').innerHTML=ui.tab==='base'?baseHtml():mapHtml()}
 function cellHtml(r,c){
   const cell=S.me.grid[r][c];let cls='cell',inner='';
-  const editable=S.phase==='maint';
   if(cell){
     if(cell.kind==='hq'){cls+=' hq';inner='🏰'}
     else if(cell.kind==='rock'){cls+=' rock';inner='🪨'}
     else if(cell.kind==='wall')inner='🧱';
-    else if(cell.kind==='tower')inner=`${BLD[cell.t].icon}<span class="lv">L${cell.lv}</span>`;
-    else if(cell.kind==='guard'){const u=S.me.units.find(x=>x.id===cell.uid);cls+=' guard';inner=u?UNITS[u.type].icon:'?'}
-  }
+    else if(cell.kind==='tower')inner=`🔫<span class="lv">L${cell.lv}</span>`;
+    else if(cell.kind==='barracks')inner=`⛺<span class="lv">L${cell.lv}</span>`;
+  }else if(r<2)cls+=' spawn';
   if(ui.cell&&ui.cell[0]===r&&ui.cell[1]===c)cls+=' sel';
-  if(editable&&ui.tool&&!cell)cls+=' tool';
+  if(S.phase==='maint'&&ui.tool&&!cell)cls+=' tool';
   return `<button class="${cls}" data-act="cell" data-r="${r}" data-c="${c}">${inner}</button>`;
 }
 function cellInfo(){
   if(!ui.cell)return '<div class="hint">타일을 선택하면 정보가 표시됩니다.</div>';
   const [r,c]=ui.cell,cell=S.me.grid[r][c];if(!cell)return '';
   const ed=S.phase==='maint';
-  if(cell.kind==='tower'){const uc=towerUpCost(cell);return `<div class="grp"><b>${BLD[cell.t].icon}${BLD[cell.t].name} Lv${cell.lv}</b><div class="kv"><span>전력</span><span>${towerPow(cell).toFixed(0)}</span></div>
-    <div style="display:flex;gap:6px;margin-top:6px"><button class="btn sm green" data-act="upTower" ${ed&&cell.lv<3?'':'disabled'}>강화 ${cell.lv<3?costStr(uc):'MAX'}</button><button class="btn sm gray" data-act="sell" ${ed?'':'disabled'}>철거</button></div></div>`}
-  if(cell.kind==='wall')return `<div class="grp"><b>🧱 벽</b><div class="hint">기지 방어 +3%</div><button class="btn sm gray" data-act="sell" ${ed?'':'disabled'}>철거</button></div>`;
-  if(cell.kind==='guard'){const u=S.me.units.find(x=>x.id===cell.uid);return `<div class="grp"><b>${UNITS[u.type].icon}수비 배치: ${UNITS[u.type].name}</b><div class="hint">배치 유닛은 방어 전력 ×1.25. 부대 편성에는 쓸 수 없습니다.</div><button class="btn sm gray" data-act="sell" ${ed?'':'disabled'}>회수</button></div>`}
-  if(cell.kind==='rock')return '<div class="grp"><b>🪨 바위</b><div class="hint">건설 불가 지형</div></div>';
-  return '<div class="grp"><b>🏰 본부</b><div class="hint">HP가 0이 되면 패배합니다.</div></div>';
+  if(cell.kind==='tower')return `<div class="grp"><b>🔫 타워 Lv${cell.lv}</b><div class="kv"><span>공격력/HP</span><span>${(TOWER.atk*(1+.3*(cell.lv-1))).toFixed(0)} / ${(TOWER.hp*(1+.3*(cell.lv-1))).toFixed(0)}</span></div>
+    <div style="display:flex;gap:6px;margin-top:6px"><button class="btn sm green" data-act="upTower" ${ed&&cell.lv<4?'':'disabled'}>강화 ${cell.lv<4?costStr(towerUpCost(cell)):'MAX'}</button><button class="btn sm gray" data-act="sell" ${ed?'':'disabled'}>철거</button></div></div>`;
+  if(cell.kind==='barracks')return `<div class="grp"><b>⛺ 병영 Lv${cell.lv}</b><div class="hint">상위 등급 확률: ${gradeWeights(cell.lv).map((w,g)=>GRADES[g]+' '+(w*100).toFixed(0)+'%').join(' / ')}</div>
+    <div style="display:flex;gap:6px"><button class="btn sm green" data-act="upBarracks" ${ed&&cell.lv<4?'':'disabled'}>강화 ${cell.lv<4?costStr(barracksUpCost(cell)):'MAX'}</button><button class="btn sm gray" data-act="sell" ${ed?'':'disabled'}>철거</button></div></div>`;
+  if(cell.kind==='wall')return `<div class="grp"><b>🧱 벽</b><div class="hint">적의 진로를 막고 부수는 동안 시간을 번다.</div><button class="btn sm gray" data-act="sell" ${ed?'':'disabled'}>철거</button></div>`;
+  if(cell.kind==='rock')return '<div class="grp"><b>🪨 바위</b><div class="hint">건설 불가 · 적도 지나갈 수 없다</div></div>';
+  return '<div class="grp"><b>🏰 본부 (맨 아래 중앙)</b><div class="hint">HP가 0이 되면 패배합니다.</div></div>';
 }
 function baseHtml(){
-  const d=defParts(S.me);let g='';
-  for(let r=0;r<CFG.grid;r++)for(let c=0;c<CFG.grid;c++)g+=cellHtml(r,c);
-  return `<div class="basewrap"><div><h3>내 기지 (아래쪽 진영)</h3><div class="grid">${g}</div>
-    <div class="hint">${S.phase==='maint'?(ui.tool?'선택한 도구로 빈 타일을 클릭하세요. (Esc: 해제)':'오른쪽 패널에서 건설/배치 도구를 고르세요.'):'정비 페이즈에서만 편집할 수 있습니다.'}</div></div>
+  let g='';for(let r=0;r<CFG.H;r++)for(let c=0;c<CFG.W;c++)g+=cellHtml(r,c);
+  const towers=S.me.grid.flat().filter(x=>x&&x.kind==='tower').length,walls=S.me.grid.flat().filter(x=>x&&x.kind==='wall').length;
+  return `<div class="basewrap"><div><h3>내 기지 · 적은 위에서 아래(본부)로 내려옵니다</h3><div class="grid">${g}</div>
+    <div class="hint">${S.phase==='maint'?(ui.tool?'선택한 도구로 빈 타일을 클릭하세요. (Esc: 해제)':'오른쪽 패널에서 건설 도구를 고르세요.'):'정비 페이즈에서만 편집할 수 있습니다.'}</div></div>
     <div class="info"><h3>방어 현황</h3>
-      <div class="kv"><span>타워 전력</span><b>${d.tow.toFixed(0)}</b></div>
-      <div class="kv"><span>벽 ${d.walls}개 보너스</span><b>×${d.mult.toFixed(2)}</b></div>
-      <div class="kv"><span>기지 내 유닛</span><b>${d.un.toFixed(0)}</b></div>
-      <div class="kv"><span>총 방어력</span><b style="color:var(--gold)">${d.total.toFixed(0)}</b></div>
-      <div class="hint">기지에 남긴 유닛은 방어에 쓰이고, 행동 페이즈에 내보내면 빠집니다.</div>
+      <div class="kv"><span>타워</span><b>${towers}</b></div><div class="kv"><span>벽</span><b>${walls}</b></div>
+      <div class="kv"><span>병영</span><b>${allBarracks().length}/${CFG.barracksMax}</b></div>
+      <div class="kv"><span>대기 유닛</span><b>${unitsAt('home').length}</b></div>
+      <div class="hint">유닛은 미리 배치하지 않습니다. 습격이 시작되면 <b>전투 화면에서 유닛을 선택하고 필드를 클릭</b>해 투입하세요.</div>
       ${cellInfo()}</div></div>`;
 }
 function mapHtml(){
@@ -778,90 +1170,128 @@ function mapHtml(){
   S.nodes.forEach((nd,i)=>{const x=(i+1)/(n+1)*100;svg+=`<polyline class="lane ${ui.lane===i?'on':''}" points="50,86 ${x},50 50,14"/>`});
   svg+='</svg>';
   const nodes=S.nodes.map((nd,i)=>{
-    const x=(i+1)/(n+1)*100,mine=unitsAt(S.me,nd.id),en=unitsAt(S.en,nd.id);
-    const own=nd.owner==='me'?'아군 점령':nd.owner==='en'?'적 점령':'중립';
+    const x=(i+1)/(n+1)*100,mine=unitsAt(nd.id);
+    const own=nd.owner==='me'?'아군 점령':'미점령';
     const conv=nd.owner==='me'&&nd.canConvert&&!nd.isBase;
     return `<div class="node ${nd.owner||''} ${ui.lane===i?'lane-on':''}" style="left:${x}%" data-act="lane" data-i="${i}">
       <div class="ic">${nd.isBase?'🏯':(nd.yield.gas?'⛽':'⛏')}</div><b>길목 ${i+1}${nd.isBase?' 기지':''}</b>
       <div class="own">${own}</div><div class="yl">수입 ${costStr(nd.yield)}</div>
-      <div class="units"><span class="m">${mine.length?'아군 '+chips(S.me,mine):''}</span> <span class="e">${en.length?'적 '+chips(S.en,en):''}</span></div>
+      ${!nd.cleared?`<div class="units">수비대 ${kchips(nd.guard,'en',20)}<br><span class="own">${fuzz(sum(nd.guard,enPow))}</span></div>`:''}
+      <div class="units">${mine.length?'아군 '+kchips(mine.map(u=>u.kind),'me',20):''}</div>
       ${nd.isBase?'<div class="own">슬롯 +1</div>':''}
-      ${conv?`<button class="btn sm gold" data-act="convert" data-i="${i}">기지로 전환 ⛏${CFG.convertCost}</button>`:''}</div>`;
+      ${conv?`<button class="btn sm gold" data-act="convert" data-i="${i}">기지로 전환 💰${CFG.convertCost}</button>`:''}</div>`;
   }).join('');
   return `<div class="map">${svg}
-    <div class="mbase en"><b>👾 적 기지</b><div class="bar"><div style="width:${S.en.hp}%;background:var(--en)"></div></div><small>HP ${S.en.hp}</small></div>
+    <div class="mbase en"><b>👾 적 기지</b><div class="bar"><div style="width:${S.en.hp/CFG.enemyHp*100}%;background:var(--en)"></div></div><small>HP ${S.en.hp} · 방어 ${fuzz(sum(S.baseDef,enPow))}</small></div>
     ${nodes}
-    <div class="mbase me"><b>🏰 내 기지</b><div class="bar"><div style="width:${S.me.hp}%;background:var(--me)"></div></div><small>HP ${S.me.hp} · 대기 ${S.me.units.filter(u=>u.loc==='home').length}기</small></div></div>`;
+    <div class="mbase me"><b>🏰 내 기지</b><div class="bar"><div style="width:${S.me.hp/maxHp()*100}%;background:var(--me)"></div></div><small>HP ${S.me.hp} · 대기 ${unitsAt('home').length}기</small></div></div>`;
 }
 function renderSlots(){
-  const slots=allSlots(S.me),n=slots.length;
-  $('#slots').innerHTML=slots.map((sl,i)=>{
-    const tag=S.me.slots.includes(sl)?(i===0?'기본 슬롯':'기지 슬롯'):'점령지 슬롯';
+  const slots=allSlots(),bar=allBarracks(),n=slots.length+bar.length;let i=0;
+  const edBase=S.phase==='maint'&&!busy;
+  const money=slots.map(sl=>{
+    const tag=S.me.slots.includes(sl)?(sl===S.me.slots[0]?'기본 슬롯':'돈 슬롯'):'점령지 슬롯';
     const [a,b]=slotRange(sl),dsp=sl.display||['','??',''];
     const pips=Array.from({length:CFG.slotMaxLvl},(_,k)=>`<i class="${k<sl.lvl?'on':''}"></i>`).join('');
-    const ed=S.phase==='maint'&&!sl.spun&&!sl.spinning&&!busy;
-    return `<div class="slot ${sl.res} ${sl.spun&&!sl.spinning?'done':''} ${sl.spinning?'spin':''}" style="--tilt:${((i-(n-1)/2)*1.6).toFixed(1)}deg">
-      <div class="tag">${tag}</div>
-      <div class="reel"><div class="a">${dsp[0]}</div><div class="b">${dsp[1]}</div><div class="c">${dsp[2]}</div></div>
+    const ed=edBase&&!sl.spun&&!sl.spinning;
+    return `<div class="slot ${sl.res} ${sl.spun&&!sl.spinning?'done':''} ${sl.spinning?'spin':''}" style="--tilt:${((i++-(n-1)/2)*1.6).toFixed(1)}deg">
+      <div class="tag">${tag}</div><div class="reel"><div class="a">${dsp[0]}</div><div class="b">${dsp[1]}</div><div class="c">${dsp[2]}</div></div>
       <div class="rng">${RES[sl.res].icon} ${a}~${b}</div><div class="pips">${pips}</div>
       <div class="row"><button class="btn sm ${sl.res==='gas'?'green':'orange'}" data-act="spin" data-id="${sl.id}" ${ed?'':'disabled'}>${sl.spun?'완료':'SPIN'}</button>
-      ${S.me.gasUnlocked?`<button class="btn sm gray" data-act="toggleRes" data-id="${sl.id}" ${ed?'':'disabled'} title="광석/가스 전환">⇄</button>`:''}</div></div>`;
-  }).join('')+`<div style="align-self:center;padding:0 8px"><button class="btn gold" data-act="spinAll" ${S.phase==='maint'&&!S.spinning&&!busy&&slots.some(s=>!s.spun)?'':'disabled'}>전체 스핀 🎰</button></div>`;
+      ${S.me.gasUnlocked?`<button class="btn sm gray" data-act="toggleRes" data-id="${sl.id}" ${ed?'':'disabled'} title="돈/가스 전환">⇄</button>`:''}</div></div>`;
+  }).join('');
+  const brk=bar.map(({r,c,cell})=>{
+    const d=cell.display||[null,null,null],sc=spinCost(),canSpin=edBase&&!cell.spinning&&S.me.units.length<CFG.unitCap&&(sc===0||S.me.ore>=sc);
+    const reel=[0,1,2].map(k=>d[k]?`<img class="${k===1?'mid':''}" width="34" height="34" src="${svgUri(d[k],'me')}">`:'<span style="color:#555;font-size:20px">?</span>').join('');
+    return `<div class="slot bar2 ${cell.spinning?'spin':''}" style="--tilt:${((i++-(n-1)/2)*1.6).toFixed(1)}deg">
+      <div class="tag">병영 Lv${cell.lv} (${r},${c})</div><div class="reel units">${reel}</div>
+      <div class="rng">소환 ${sc?'💰'+sc:'무료'}</div><div class="pips">${Array.from({length:4},(_,k)=>`<i class="${k<cell.lv?'on':''}"></i>`).join('')}</div>
+      <div class="row"><button class="btn sm red" data-act="spinBar" data-r="${r}" data-c="${c}" ${canSpin?'':'disabled'}>소환</button></div></div>`;
+  }).join('');
+  $('#slots').innerHTML=money+brk+`<div style="align-self:center;padding:0 8px"><button class="btn gold" data-act="spinAll" ${S.phase==='maint'&&!S.spinning&&!busy&&slots.some(s=>!s.spun)?'':'disabled'}>돈 슬롯 전체 🎰</button></div>`;
 }
-function itemHtml({icon,name,sub,cost,selected,disabled,act,data,btn}){
+function itemRow({icon,name,sub,cost,selected,disabled,act,data,btn,cls}){
   const ok=!cost||canPayQ(S.me,cost);
   return `<div class="item ${selected?'sel':''}"><div class="ic">${icon}</div><div class="tx"><b>${name}</b><small>${sub}</small>${cost?`<span class="cost ${ok?'':'no'}">${costStr(cost)}</span>`:''}</div>
-  <button class="btn sm ${act==='tool'?'blue':'green'}" data-act="${act}" ${data||''} ${disabled?'disabled':''}>${btn}</button></div>`;
+  <button class="btn sm ${cls||(act==='tool'?'blue':'green')}" data-act="${act}" ${data||''} ${disabled?'disabled':''}>${btn}</button></div>`;
+}
+function genShop(){
+  const owned=new Set(S.me.relics);
+  const pool=Object.keys(ITEMS).filter(k=>!(ITEMS[k].t==='relic'&&owned.has(k)));
+  S.shop=shuffle(pool).slice(0,CFG.shopSize).map(id=>({id,sold:false}));
+}
+function buyItem(i){
+  if(S.phase!=='maint')return;
+  const s=S.shop[i];if(!s||s.sold)return;const it=ITEMS[s.id];
+  if(it.t==='relic'&&S.me.relics.length>=CFG.relicCap){toast('유물 보유 한도');return}
+  if(it.t==='use'&&S.me.inv.length>=CFG.invCap){toast('가방이 가득 찼습니다');return}
+  if(!pay({ore:it.cost},'shop-'+s.id))return;
+  s.sold=true;(it.t==='relic'?S.me.relics:S.me.inv).push(s.id);
+  L.info('SHOP',{action:'buy',item:s.id,cost:it.cost,type:it.t});feed(`${it.icon}${it.name} 구매`,'me');render();
+}
+function rerollShop(){
+  if(S.phase!=='maint')return;
+  if(!pay({ore:CFG.rerollCost},'shop-reroll'))return;
+  genShop();L.info('SHOP',{action:'reroll',items:S.shop.map(s=>s.id).join(',')});render();
+}
+function useItem(idx){
+  const id=S.me.inv[idx],it=ITEMS[id];if(!it)return;
+  if(it.where==='battle'){toast('전투 중에만 사용할 수 있습니다');return}
+  if(id==='reroll'){if(S.phase!=='maint'){toast('정비 페이즈에만 사용');return}allSlots().forEach(s=>{if(s.spun&&!s.spinning)s.spun=false});}
+  else if(id==='freespin'){if(S.phase!=='maint'){toast('정비 페이즈에만 사용');return}S.freeSpins+=3}
+  else if(id==='repair'){if(S.me.hp>=maxHp()){toast('이미 최대 HP');return}S.me.hp=Math.min(maxHp(),S.me.hp+40)}
+  S.me.inv.splice(idx,1);L.info('EXEC',{why:'use-item',item:id,freeSpins:S.freeSpins,hp:S.me.hp});feed(`${it.icon}${it.name} 사용`,'me');render();
 }
 function renderPanel(){
   const el=$('#panel');
-  if(S.phase==='enemy'){el.innerHTML='<h3>적의 턴</h3><div class="hint">적이 기지를 정비하고 부대를 움직이는 중입니다…</div>';return}
+  if(S.phase==='enemy'){el.innerHTML='<h3>적의 습격</h3><div class="hint">적 부대가 접근하는 중입니다…</div>';return}
   if(S.phase==='action'){el.innerHTML=squadHtml();return}
   const t=ui.shop;let body='';
-  const home=S.me.units.filter(u=>u.loc==='home');
   if(t==='build'){
-    body=`<div class="hint">도구를 고른 뒤 기지 타일을 클릭해 설치합니다.</div>`+Object.entries(BLD).map(([id,b])=>itemHtml({icon:b.icon,name:b.name,sub:b.desc+(b.pow?` · 전력 ${b.pow}`:''),cost:b.cost,selected:ui.tool&&ui.tool.k==='build'&&ui.tool.id===id,act:'tool',data:`data-k="build" data-id="${id}"`,btn:ui.tool&&ui.tool.k==='build'&&ui.tool.id===id?'선택됨':'선택'})).join('');
-  }else if(t==='prod'){
-    body=Object.entries(UNITS).map(([id,u])=>{
-      const have=S.me.units.filter(x=>x.type===id).length,free=home.filter(x=>x.type===id&&!x.guard).length;
-      return itemHtml({icon:u.icon,name:`${u.name} Lv${S.me.ulv[id]}`,sub:`${u.desc} · 전력 ${unitPow(S.me,{type:id}).toFixed(0)} · 보유 ${have}`,cost:u.cost,act:'produce',data:`data-id="${id}"`,btn:'생산'});
-    }).join('')+`<h3 style="margin-top:10px">수비 배치</h3><div class="hint">대기 유닛을 기지 타일에 세워 방어 전력 ×1.25. 도구 선택 후 타일 클릭.</div>`+
-    Object.entries(UNITS).map(([id,u])=>{const free=home.filter(x=>x.type===id&&!x.guard).length;
-      const on=ui.tool&&ui.tool.k==='guard'&&ui.tool.id===id;
-      return itemHtml({icon:u.icon,name:u.name,sub:`대기 ${free}기`,selected:on,disabled:!free,act:'tool',data:`data-k="guard" data-id="${id}"`,btn:on?'선택됨':'배치'})}).join('');
-  }else if(t==='upg'){
-    body=`<div class="hint">유닛 종류별 강화는 모든 해당 유닛(적용 즉시)에 +25% 전력입니다. 타워는 기지에서 타일을 클릭해 강화하세요.</div>`+
-    Object.entries(UNITS).map(([id,u])=>{const lv=S.me.ulv[id];const c={ore:80*lv};if(id!=='marine')c.gas=25*lv;
-      return itemHtml({icon:u.icon,name:`${u.name} Lv${lv}`,sub:`전력 ${unitPow(S.me,{type:id}).toFixed(1)} → ${lv<5?(u.pow*(1+.25*lv)).toFixed(1):'MAX'}`,cost:lv<5?c:null,disabled:lv>=5,act:'upUnit',data:`data-id="${id}"`,btn:lv<5?'강화':'MAX'})}).join('');
+    body=`<div class="hint">도구를 고른 뒤 기지 타일을 클릭해 설치합니다. 적 출현 지역(위 2줄)에는 지을 수 없습니다.</div>`+Object.entries(BLD).map(([id,b])=>{
+      const on=ui.tool===id;
+      return itemRow({icon:b.icon,name:b.name,sub:b.desc,cost:b.cost,selected:on,act:'tool',data:`data-id="${id}"`,btn:on?'선택됨':'선택'})}).join('');
+  }else if(t==='army'){
+    const ks=KIDS.filter(k=>S.me.units.some(u=>u.kind===k)||true);
+    body=`<div class="hint">유닛은 적에게 죽지 않는 한 계속 보유합니다. 강화는 해당 종류 전원에게 적용됩니다.</div>`+ks.map(k=>{
+      const kd=KINDS[k],have=S.me.units.filter(u=>u.kind===k).length,lv=S.me.klv[k],m=lvMult(lv);
+      return itemRow({icon:uimg(k,'me',38),name:`${gbadge(kd.g)}${kd.name} Lv${lv}`,sub:`${kd.role} · HP ${(kd.hp*m).toFixed(0)} · ATK ${(kd.atk*m).toFixed(0)} · 사거리 ${kd.rng} · 보유 ${have}`,
+        cost:lv<5?unitUpCost(k):null,disabled:lv>=5,act:'upKind',data:`data-id="${k}"`,btn:lv<5?'강화':'MAX'})}).join('');
+  }else if(t==='slot'){
+    const slots=allSlots();
+    body=`<div class="hint">돈 슬롯 범위 강화: 최소 +20 / 최대 +40 (최대 Lv${CFG.slotMaxLvl}).</div>`+
+    slots.map((sl,i)=>{const [a,b]=slotRange(sl);
+      return itemRow({icon:RES[sl.res].icon,name:`슬롯 ${i+1} Lv${sl.lvl}`,sub:`범위 ${a}~${b} → ${sl.lvl<CFG.slotMaxLvl?(a+20)+'~'+(b+40):'MAX'}`,cost:sl.lvl<CFG.slotMaxLvl?{ore:100+80*sl.lvl}:null,disabled:sl.lvl>=CFG.slotMaxLvl,act:'upSlot',data:`data-id="${sl.id}"`,btn:'범위↑'})}).join('')+
+    itemRow({icon:'➕',name:'돈 슬롯 칸 추가',sub:`기지 슬롯 ${S.me.slots.length}/${CFG.maxHomeSlots}`,cost:S.me.slots.length<CFG.maxHomeSlots?{ore:150+100*(S.me.slots.length-1)}:null,disabled:S.me.slots.length>=CFG.maxHomeSlots,act:'addSlot',btn:'추가'})+
+    itemRow({icon:'⛽',name:'가스 추출 해금',sub:S.me.gasUnlocked?'해금됨 · 슬롯의 ⇄ 버튼으로 전환':'슬롯에서 가스를 뽑을 수 있다 (병영·유닛 강화에 사용)',cost:S.me.gasUnlocked?null:{ore:200},disabled:S.me.gasUnlocked,act:'unlockGas',btn:S.me.gasUnlocked?'완료':'해금'})+
+    `<div class="hint">병영은 건설 탭에서 짓고, 병영 강화는 기지에서 병영 타일을 눌러 합니다.</div>`;
+  }else if(t==='shop'){
+    body=`<div class="hint">매 턴 상품이 바뀝니다. 유물은 영구 효과(최대 ${CFG.relicCap}), 소모품은 가방(최대 ${CFG.invCap})에 들어갑니다.</div>`+
+    S.shop.map((s,i)=>{const it=ITEMS[s.id];return itemRow({icon:it.icon,name:`${it.name} <span class="gb" style="background:${it.t==='relic'?'#f5a623':'#7cc4ff'}">${it.t==='relic'?'유물':'소모'}</span>`,sub:it.desc,cost:s.sold?null:{ore:it.cost},disabled:s.sold,act:'buy',data:`data-i="${i}"`,btn:s.sold?'품절':'구매'})}).join('')+
+    `<button class="btn sm gray" data-act="reroll" style="width:100%">상품 새로고침 💰${CFG.rerollCost}</button>`;
   }else{
-    const slots=allSlots(S.me);
-    body=`<div class="hint">슬롯 범위 강화: 최소 +10 / 최대 +20 (Lv 최대 ${CFG.slotMaxLvl}).</div>`+
-    slots.map((sl,i)=>{const [a,b]=slotRange(sl);const c={ore:100+80*sl.lvl};
-      return itemHtml({icon:RES[sl.res].icon,name:`슬롯 ${i+1} Lv${sl.lvl}`,sub:`범위 ${a}~${b} → ${sl.lvl<CFG.slotMaxLvl?(a+10)+'~'+(b+20):'MAX'}`,cost:sl.lvl<CFG.slotMaxLvl?c:null,disabled:sl.lvl>=CFG.slotMaxLvl,act:'upSlot',data:`data-id="${sl.id}"`,btn:'범위↑'})}).join('')+
-    itemHtml({icon:'➕',name:'슬롯 칸 추가',sub:`기지 슬롯 ${S.me.slots.length}/${CFG.maxHomeSlots}`,cost:S.me.slots.length<CFG.maxHomeSlots?{ore:150+100*(S.me.slots.length-1)}:null,disabled:S.me.slots.length>=CFG.maxHomeSlots,act:'addSlot',btn:'추가'})+
-    itemHtml({icon:'⛽',name:'가스 추출 해금',sub:S.me.gasUnlocked?'해금됨 · 슬롯의 ⇄ 버튼으로 전환':'슬롯에서 가스를 뽑을 수 있게 됩니다',cost:S.me.gasUnlocked?null:{ore:200},disabled:S.me.gasUnlocked,act:'unlockGas',btn:S.me.gasUnlocked?'완료':'해금'})+
-    `<div class="hint">점령지를 기지로 전환하면 슬롯이 하나 더 생깁니다.</div>`;
+    body=`<h3>유물 (${S.me.relics.length}/${CFG.relicCap})</h3>`+(S.me.relics.map(r=>`<div class="item"><div class="ic">${ITEMS[r].icon}</div><div class="tx"><b>${ITEMS[r].name}</b><small>${ITEMS[r].desc}</small></div></div>`).join('')||'<div class="hint">없음</div>')+
+    `<h3 style="margin-top:8px">소모품 (${S.me.inv.length}/${CFG.invCap})</h3>`+(S.me.inv.map((id,i)=>{const it=ITEMS[id];return itemRow({icon:it.icon,name:it.name,sub:it.desc,disabled:it.where==='battle',act:'use',data:`data-i="${i}"`,btn:it.where==='battle'?'전투용':'사용',cls:'orange'})}).join('')||'<div class="hint">없음</div>')+
+    (S.freeSpins?`<div class="hint">무료 소집 남은 횟수: ${S.freeSpins}</div>`:'');
   }
-  el.innerHTML=`<h3>정비 페이즈</h3><div class="stabs">${[['build','건설'],['prod','생산·배치'],['upg','유닛 강화'],['slot','슬롯 업그레이드']].map(([k,l])=>`<button class="stab ${t===k?'on':''}" data-act="shop" data-v="${k}">${l}</button>`).join('')}</div>${body}`;
+  const tabs=[['build','건설'],['army','부대·강화'],['slot','슬롯'],['shop','상점'],['bag','가방']];
+  el.innerHTML=`<h3>정비 페이즈</h3><div class="stabs">${tabs.map(([k,l])=>`<button class="stab ${t===k?'on':''}" data-act="shop" data-v="${k}">${l}</button>`).join('')}</div>${body}`;
 }
 function squadHtml(){
   const locs=['home',...S.nodes.map(n=>n.id)];
-  const groups=locs.map(loc=>({loc,us:S.me.units.filter(u=>u.loc===loc&&!u.guard)})).filter(g=>g.us.length);
-  const anyField=groups.length>0;
-  let out=`<h3>행동 페이즈 · 부대 편성</h3><div class="hint">출발 지점의 유닛 수를 정하고 길목과 목적지를 고르세요. 한 유닛은 턴당 한 번만 이동합니다.</div>`;
-  if(!anyField)out+='<div class="hint">움직일 수 있는 유닛이 없습니다. 정비 페이즈에 유닛을 생산하세요.</div>';
+  const groups=locs.map(loc=>({loc,us:S.me.units.filter(u=>u.loc===loc)})).filter(g=>g.us.length);
+  let out=`<h3>행동 페이즈 · 원정 부대</h3><div class="hint">원정 전투는 결과만 계산합니다. 기지 방어전은 턴 종료 후 실시간으로 진행됩니다. 한 유닛은 턴당 한 번만 이동합니다.</div>`;
+  if(!groups.length)out+='<div class="hint">움직일 수 있는 유닛이 없습니다. 병영에서 유닛을 소환하세요.</div>';
   groups.forEach(g=>{
     const title=g.loc==='home'?'🏰 기지 대기':`📍 길목 ${+g.loc.slice(1)+1} 주둔`;
-    const types=[...new Set(g.us.map(u=>u.type))];
+    const kinds=[...new Set(g.us.map(u=>u.kind))].sort((a,b)=>KINDS[b].g-KINDS[a].g);
     const sel=ui.sel[g.loc]=ui.sel[g.loc]||{};
-    const chosen=[];
-    let steps=types.map(t=>{
-      const avail=g.us.filter(u=>u.type===t&&!u.moved).length,tot=g.us.filter(u=>u.type===t).length;
-      const n=Math.min(sel[t]||0,avail);sel[t]=n;
-      return `<div class="step">${UNITS[t].icon} ${UNITS[t].name}<span style="flex:1"></span><button data-act="stepdn" data-loc="${g.loc}" data-t="${t}">−</button><span class="n">${n}/${avail}${tot>avail?` (+${tot-avail}이동함)`:''}</span><button data-act="stepup" data-loc="${g.loc}" data-t="${t}">＋</button></div>`;
+    const steps=kinds.map(k=>{
+      const avail=g.us.filter(u=>u.kind===k&&!u.moved).length,tot=g.us.filter(u=>u.kind===k).length;
+      const n=Math.min(sel[k]||0,avail);sel[k]=n;
+      return `<div class="step">${uimg(k,'me',26)} ${KINDS[k].name}<span style="flex:1"></span><button data-act="stepdn" data-loc="${g.loc}" data-t="${k}">−</button><span class="n">${n}/${avail}${tot>avail?` (+${tot-avail})`:''}</span><button data-act="stepup" data-loc="${g.loc}" data-t="${k}">＋</button></div>`;
     }).join('');
-    const picked=pickUnits(g.loc);
-    const P=attackPower(S.me,picked,false);
+    const picked=pickUnits(g.loc),P=sum(picked,myPow);
     let btns;
     if(g.loc==='home'){
       btns=`<div class="lanes">${S.nodes.map((n,i)=>`<button class="${ui.lane===i?'on':''}" data-act="lane" data-i="${i}">길목 ${i+1}</button>`).join('')}</div>
@@ -871,12 +1301,12 @@ function squadHtml(){
     }
     out+=`<div class="grp"><b>${title}</b>${steps}<div class="kv"><span>선택 전력</span><b>${P.toFixed(0)}</b></div>${btns}</div>`;
   });
-  out+=`<div class="hint">• 길목에 적이 있으면 병력을 보고 <b>전투/퇴각</b>을 고릅니다.<br>• 기지에 남긴 유닛은 방어에 쓰입니다.<br>• 적이 쳐들어오면 중간 지점 병력을 일부 회군시킬 수 있습니다.</div>`;
+  out+=`<div class="hint">• 기지에 남긴 유닛만 기지 방어전에 투입할 수 있습니다.<br>• 길목에 미점령 수비대가 있으면 병력을 보고 <b>전투/퇴각</b>을 고릅니다.<br>• 적이 쳐들어올 때 중간 지점 병력 일부를 회군시킬 수 있습니다.</div>`;
   return out;
 }
 function pickUnits(loc){
   const sel=ui.sel[loc]||{},out=[];
-  for(const t in sel){out.push(...S.me.units.filter(u=>u.loc===loc&&!u.guard&&!u.moved&&u.type===t).slice(0,sel[t]))}
+  for(const k in sel)out.push(...S.me.units.filter(u=>u.loc===loc&&!u.moved&&u.kind===k).slice(0,sel[k]));
   return out;
 }
 function renderLog(){
@@ -887,25 +1317,22 @@ function renderLog(){
 /* ---------- Event delegation ---------- */
 const ACT={
   tab:el=>{ui.tab=el.dataset.v;render()},
-  shop:el=>{ui.shop=el.dataset.v;render()},
-  spin:el=>{const sl=allSlots(S.me).find(s=>s.id==+el.dataset.id);sl&&spinSlot(sl)&&renderSlots()},
+  shop:el=>{ui.shop=el.dataset.v;if(ui.shop!=='build')ui.tool=null;render()},
+  spin:el=>{const sl=allSlots().find(s=>s.id==+el.dataset.id);sl&&spinSlot(sl)&&renderSlots()},
   spinAll:()=>spinAll(),
-  toggleRes:el=>toggleRes(allSlots(S.me).find(s=>s.id==+el.dataset.id)),
-  upSlot:el=>upgradeSlotRange(allSlots(S.me).find(s=>s.id==+el.dataset.id)),
+  spinBar:el=>{const cell=S.me.grid[+el.dataset.r][+el.dataset.c];cell&&spinBarracks(cell)},
+  toggleRes:el=>toggleRes(allSlots().find(s=>s.id==+el.dataset.id)),
+  upSlot:el=>upgradeSlotRange(allSlots().find(s=>s.id==+el.dataset.id)),
   addSlot:()=>addSlot(),unlockGas:()=>unlockGas(),
-  produce:el=>{if(S.phase==='maint'&&produce(S.me,el.dataset.id))render()},
-  upUnit:el=>{if(S.phase==='maint'&&upgradeUnitType(S.me,el.dataset.id))render()},
-  tool:el=>{const k=el.dataset.k,id=el.dataset.id;ui.tool=ui.tool&&ui.tool.k===k&&ui.tool.id===id?null:{k,id};ui.tab='base';render()},
+  upKind:el=>upgradeKind(el.dataset.id),
+  buy:el=>buyItem(+el.dataset.i),reroll:()=>rerollShop(),use:el=>useItem(+el.dataset.i),
+  tool:el=>{const id=el.dataset.id;ui.tool=ui.tool===id?null:id;ui.tab='base';render()},
   cell:el=>{
     const r=+el.dataset.r,c=+el.dataset.c,cell=S.me.grid[r][c];
-    if(S.phase==='maint'&&ui.tool&&!cell){
-      if(ui.tool.k==='build'){if(placeBuilding(S.me,ui.tool.id,r,c))render()}
-      else placeGuard(r,c,ui.tool.id);
-      return;
-    }
+    if(S.phase==='maint'&&ui.tool&&!cell){if(placeBuilding(ui.tool,r,c))render();return}
     ui.cell=[r,c];render();
   },
-  upTower:()=>ui.cell&&upgradeTower(...ui.cell),
+  upTower:()=>ui.cell&&upgradeTower(...ui.cell),upBarracks:()=>ui.cell&&upgradeBarracks(...ui.cell),
   sell:()=>ui.cell&&sellCell(...ui.cell),
   startAction:()=>startAction(),endTurn:()=>endTurn(),
   lane:el=>{ui.lane=+el.dataset.i;render()},
@@ -917,10 +1344,10 @@ const ACT={
     if(!units.length)return;
     const lane=loc==='home'?ui.lane:+loc.slice(1);
     busy=true;
-    try{await dispatch(S.me,units,lane,target)}catch(e){L.error('MOVE',{error:String(e&&e.stack||e)});console.error(e)}
+    try{await dispatch(units,lane,target)}catch(e){L.error('MOVE',{error:String(e&&e.stack||e)});console.error(e)}
     busy=false;ui.sel={};render();
   },
-  convert:el=>{const n=S.nodes[+el.dataset.i];if(convertNode(S.me,n))render()},
+  convert:el=>{const n=S.nodes[+el.dataset.i];if(convertNode(n))render()},
   logopen:()=>{ui.logOpen=true;renderLog()},logclose:()=>{ui.logOpen=false;renderLog()},
   restart:()=>{if(!busy)startScreen()}
 };
@@ -928,9 +1355,8 @@ document.addEventListener('click',e=>{
   const el=e.target.closest('[data-act]');if(!el||el.disabled||!S)return;
   if(el.closest('.modal-back'))return;
   const f=ACT[el.dataset.act];f&&f(el);
-  e.stopPropagation&&0;
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ui){ui.tool=null;ui.cell=null;render()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ui&&!B){ui.tool=null;ui.cell=null;render()}});
 $('#loglevel').addEventListener('change',e=>{L.setLevel(e.target.value);L.info('INIT',{logLevel:e.target.value})});
 L.setSink(()=>{if(ui&&ui.logOpen)renderLog()});
 
@@ -938,29 +1364,37 @@ L.setSink(()=>{if(ui&&ui.logOpen)renderLog()});
 function selfTest(){
   const out=[];const ok=(n,c)=>{out.push((c?'PASS ':'FAIL ')+n);L[c?'info':'error']('TEST',{name:n,pass:c})};
   newGame({diff:'normal',farms:3,seed:42});
-  // 1) slot rolls within range, 10-step, ore lvl0 => 50..100
-  const sl=S.me.slots[0];const rolls=Array.from({length:500},()=>rollSlot(sl));
-  ok('slot lvl0 rolls in 50..100 step10',rolls.every(v=>v>=50&&v<=100&&v%10===0)&&new Set(rolls).size===6);
-  sl.lvl=2;const r2=Array.from({length:500},()=>rollSlot(sl));ok('slot lvl2 range 70..140',r2.every(v=>v>=70&&v<=140&&v%10===0));
-  sl.lvl=0;
-  // 2) cost check
-  S.me.ore=10;ok('pay fails when poor',pay(S.me,{ore:60},'test')===false&&S.me.ore===10);
-  S.me.ore=100;ok('pay succeeds',pay(S.me,{ore:60},'test')===true&&S.me.ore===40);
-  // 3) defense math
-  S.me.ore=500;placeBuilding(S.me,'gun',0,0);const d1=defParts(S.me).total;placeBuilding(S.me,'wall',0,1);const d2=defParts(S.me).total;
-  ok('tower adds defense (12)',Math.abs(d1-12)<1e-9);ok('wall adds +3%',Math.abs(d2/d1-1.03)<1e-9);
-  // 4) battle sanity
-  const a=[addUnit(S.me,'marine'),addUnit(S.me,'marine')],b=[addUnit(S.en,'marine')];
-  const res=runBattle({kind:'node',att:S.me,attUnits:a,def:S.en,defUnits:b,node:S.nodes[0]});
-  ok('battle rolled positive powers',res.A>0&&res.D>0);
-  ok('battle removes loser units',S.en.units.filter(u=>u.id===b[0].id).length===(res.attWon?0:1));
-  // 5) same seed => same rolls (reproducibility)
-  newGame({diff:'normal',farms:3,seed:7});const x=[rollSlot(S.me.slots[0]),rollSlot(S.me.slots[0])];
-  newGame({diff:'normal',farms:3,seed:7});const y=[rollSlot(S.me.slots[0]),rollSlot(S.me.slots[0])];
+  ok('start money is 100',S.me.ore===100);
+  const sl=S.me.slots[0];const rolls=Array.from({length:600},()=>rollSlot(sl));
+  ok('base slot rolls 100..200 step10 (11 values)',rolls.every(v=>v>=100&&v<=200&&v%10===0)&&new Set(rolls).size===11);
+  ok('HQ is bottom-center',S.me.grid[CFG.H-1][mid()].kind==='hq');
+  ok('barracks 50 + spin 10',BLD.barracks.cost.ore===50&&spinCost()===10);
+  ok('tower costs 40',BLD.tower.cost.ore===40);
+  const w1=gradeWeights(1),w3=gradeWeights(3);
+  ok('grade weights normalized',Math.abs(sum(w1,x=>x)-1)<1e-9&&Math.abs(sum(w3,x=>x)-1)<1e-9);
+  ok('higher barracks lvl => more high grades',w3[3]+w3[4]>w1[3]+w1[4]&&w3[0]<w1[0]);
+  const f=makeForce(100,2);ok('makeForce respects budget & grade cap',sum(f,k=>KINDS[k].val)<=100&&f.every(k=>KINDS[k].g<=2));
+  S.me.ore=500;placeBuilding('tower',9,2);placeBuilding('tower',9,6);placeBuilding('wall',8,4);
+  ['f_sword','f_sword','f_bow','e_spear','d_knight','c_heavy'].forEach(k=>addUnit(k));
+  const waveK=makeForce(waveBudget(5),maxGradeFor(5));
+  bStart(waveK,{headless:true});
+  ok('flow field reachable from every spawn cell',B.flow[0].every(v=>v<1e8));
+  // deploy all units near HQ, then simulate headless
+  let dep=0;const spots=[];for(let r=6;r<=9&&spots.length<6;r++)for(let c=1;c<CFG.W-1&&spots.length<6;c++)if(!B.occ[r][c])spots.push([r,c]);
+  ['f_sword','f_sword','f_bow','e_spear','d_knight','c_heavy'].forEach((k,i)=>{B.deployT=0;if(deployUnit(k,spots[i][0],spots[i][1]))dep++});
+  ok('units deployed during battle',dep===6);
+  let steps=0;while(!B.over&&steps++<30*400)bStep(1/30);
+  ok('headless battle terminates',!!B.over);
+  const total=B.kills+B.ents.filter(e=>e.team==='en').length+B.queue.length;
+  ok('kills + remaining == wave size',total===B.total);
+  const hq=B.ents.find(e=>e.type==='hq');ok('HQ hp within bounds',!hq||hq.hp<=hq.maxhp);
+  const res=bFinish();ok('result consistent with outcome',res.win===(B.over==='win'));B=null;
+  newGame({diff:'normal',farms:3,seed:7});const x=[rollSlot(S.me.slots[0]),rollKind(1)];
+  newGame({diff:'normal',farms:3,seed:7});const y=[rollSlot(S.me.slots[0]),rollKind(1)];
   ok('seeded RNG reproducible',x[0]===y[0]&&x[1]===y[1]);
   console.log(out.join('\n'));return out;
 }
-window.__game={get S(){return S},get ui(){return ui},selfTest,newGame,render,dispatch,runBattle,spinSlot,rnd:()=>rnd(),L};
+window.__game={get S(){return S},get ui(){return ui},get B(){return B},selfTest,newGame,render,dispatch,spinSlot,spinBarracks,bStart,bStep,deployUnit,useBattleItem,L,KINDS,ITEMS,addUnit,placeBuilding};
 
 /* ---------- Boot ---------- */
 (function(){
